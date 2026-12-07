@@ -131,18 +131,39 @@ def _call_gemini_for_questions(
     )
 
     client = genai.Client(api_key=settings.GEMINI_API_KEY.strip())
-    response = client.models.generate_content(
-        model=settings.GEMINI_MODEL,
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-            response_schema=_GeneratedBatch,
-            temperature=0.2,
-        ),
-    )
+    candidate_models: list[str] = []
+    for m in [settings.GEMINI_MODEL, "gemini-3.5-flash-lite", "gemini-2.5-flash-lite", "gemini-2.5-flash"]:
+        if m and m not in candidate_models:
+            candidate_models.append(m)
+
+    last_exc: Exception | None = None
+    response = None
+    model_used = settings.GEMINI_MODEL
+    for candidate in candidate_models:
+        try:
+            response = client.models.generate_content(
+                model=candidate,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    response_schema=_GeneratedBatch,
+                    temperature=0.2,
+                ),
+            )
+            model_used = candidate
+            break
+        except Exception as exc:
+            last_exc = exc
+            if "NOT_FOUND" in str(exc) or "404" in str(exc):
+                continue
+            raise
+
+    if response is None:
+        raise RuntimeError(f"Gemini model call failed: {last_exc}")
+
     raw = response.text or "{}"
     parsed = _GeneratedBatch.model_validate(json.loads(raw))
-    return settings.GEMINI_MODEL, parsed.questions
+    return model_used, parsed.questions
 
 
 def generate_grounded_questions(

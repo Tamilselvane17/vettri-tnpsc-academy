@@ -147,6 +147,11 @@ def generate_ai_questions(
         )
     except (ValueError, RuntimeError) as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"AI சேவைப் பிழை: {str(exc)[:300]}",
+        )
 
     ids = [q.id for q in created]
     loaded = list(

@@ -33,8 +33,8 @@ class Settings(BaseSettings):
     DATABASE_URL: str = ""
 
     GEMINI_API_KEY: str = ""
-    GEMINI_MODEL: str = "gemini-2.5-flash"
-    GEMINI_EMBEDDING_MODEL: str = "text-embedding-004"
+    GEMINI_MODEL: str = "gemini-3.5-flash-lite"
+    GEMINI_EMBEDDING_MODEL: str = "gemini-embedding-001"
 
     STORAGE_ROOT: str = str(BASE_DIR.parent / "storage")
     FRONTEND_DIST_DIR: str = str(BASE_DIR.parent / "frontend" / "dist")
