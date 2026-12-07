@@ -69,6 +69,7 @@ def main() -> int:
     parser.add_argument("--email", default="admin@tamiltnpsc.academy")
     parser.add_argument("--password", default="Admin@12345")
     parser.add_argument("--batch-size", type=int, default=20)
+    parser.add_argument("--dry-run", action="store_true", help="Extract and summarize PDFs without uploading")
     args = parser.parse_args()
 
     base = args.api_url.rstrip("/")
@@ -78,12 +79,14 @@ def main() -> int:
         return 1
 
     with httpx.Client(timeout=120.0) as client:
-        login_res = client.post(f"{base}/auth/login", json={"email": args.email, "password": args.password})
-        if login_res.status_code != 200:
-            print(f"Login failed ({login_res.status_code}): {login_res.text}")
-            return 1
-        token = login_res.json()["access_token"]
-        headers = {"Authorization": f"Bearer {token}"}
+        headers = {}
+        if not args.dry_run:
+            login_res = client.post(f"{base}/auth/login", json={"email": args.email, "password": args.password})
+            if login_res.status_code != 200:
+                print(f"Login failed ({login_res.status_code}): {login_res.text}")
+                return 1
+            token = login_res.json()["access_token"]
+            headers = {"Authorization": f"Bearer {token}"}
 
         pdf_files = sorted(folder.glob("*.pdf"))
         for pdf_path in pdf_files:
@@ -98,18 +101,6 @@ def main() -> int:
                 continue
 
             chapters = detect_chapter_boundaries(pages) if meta["source_type"] == "textbook" else []
-            doc_payload = {
-                **meta,
-                "file_name": pdf_path.name,
-                "file_size_bytes": pdf_path.stat().st_size,
-                "file_hash_sha256": compute_sha256(pdf_path),
-                "total_pages": total_pages,
-                "chapters": chapters,
-            }
-            reg_res = client.post(f"{base}/library/ingest-extracted", headers=headers, json=doc_payload)
-            reg_res.raise_for_status()
-            doc_id = reg_res.json()["document_id"]
-
             all_chunks = []
             chunk_idx = 0
             for page in pages:
@@ -123,6 +114,25 @@ def main() -> int:
                             "extraction_method": page.extraction_method,
                         }
                     )
+
+            if args.dry_run:
+                print(
+                    f"[READY] {pdf_path.name} -> {meta['title_ta']} | pages={total_pages}, "
+                    f"chapters={len(chapters)}, chunks={len(all_chunks)}"
+                )
+                continue
+
+            doc_payload = {
+                **meta,
+                "file_name": pdf_path.name,
+                "file_size_bytes": pdf_path.stat().st_size,
+                "file_hash_sha256": compute_sha256(pdf_path),
+                "total_pages": total_pages,
+                "chapters": chapters,
+            }
+            reg_res = client.post(f"{base}/library/ingest-extracted", headers=headers, json=doc_payload)
+            reg_res.raise_for_status()
+            doc_id = reg_res.json()["document_id"]
 
             for i in range(0, len(all_chunks), args.batch_size):
                 batch = all_chunks[i : i + args.batch_size]

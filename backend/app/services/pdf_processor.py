@@ -1,7 +1,9 @@
 from dataclasses import dataclass
+from functools import lru_cache
 import hashlib
 from pathlib import Path
 import re
+import shutil
 from typing import Optional
 
 import pymupdf
@@ -34,7 +36,14 @@ def compute_sha256(file_path: Path) -> str:
     return digest.hexdigest()
 
 
+@lru_cache(maxsize=1)
+def _tesseract_available() -> bool:
+    return shutil.which("tesseract") is not None
+
+
 def _ocr_page_image(page: pymupdf.Page) -> str:
+    if not _tesseract_available():
+        return ""
     try:
         import pytesseract
 
