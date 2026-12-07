@@ -1,0 +1,22 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Noto Sans Tamil", "Inter", system-ui, -apple-system, sans-serif;
+  --color-navy-900: #0F2342;
+  --color-navy-800: #16325C;
+  --color-navy-700: #1E427A;
+  --color-teal-700: #0F766E;
+  --color-teal-600: #0D9488;
+  --color-teal-50: #F0FDFA;
+  --color-warm-bg: #FAF9F6;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: #FAF9F6;
+  color: #0F172A;
+}
+
+.tamil-leading {
+  line-height: 1.75;
+}

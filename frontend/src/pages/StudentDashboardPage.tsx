@@ -1,0 +1,240 @@
+import React, { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import {
+  Award,
+  BookOpen,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  Flame,
+  Target,
+  TrendingUp,
+} from "lucide-react";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import { apiRequest } from "../api/client";
+import { AppLayout } from "../components/Layout";
+import { useAuth } from "../context/AuthContext";
+import { useLang } from "../context/LanguageContext";
+
+interface DashboardSummary {
+  target_exam: string;
+  daily_study_goal_minutes: number;
+  daily_question_goal: number;
+  today_questions_attempted: number;
+  today_study_minutes: number;
+  accuracy_pct: number;
+  total_study_minutes: number;
+  current_streak: number;
+  total_points: number;
+  completed_chapters: number;
+  pending_chapters: number;
+  total_chapters: number;
+  weekly_chart: Array<{
+    date: string;
+    label: string;
+    questions: number;
+    correct: number;
+    minutes: number;
+  }>;
+  recent_mock_tests: Array<{
+    id: number;
+    mock_test_id: number;
+    score: number;
+    max_score: number;
+    accuracy_pct: number;
+    status: string;
+  }>;
+}
+
+export const StudentDashboardPage: React.FC = () => {
+  const { user } = useAuth();
+  const { t } = useLang();
+  const [summary, setSummary] = useState<DashboardSummary | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    apiRequest<DashboardSummary>("/dashboard/summary")
+      .then(setSummary)
+      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load dashboard"))
+      .finally(() => setLoading(false));
+  }, []);
+
+  return (
+    <AppLayout>
+      <div className="space-y-6">
+        {/* Welcome Banner */}
+        <div className="bg-[#0F2342] text-white rounded-2xl p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-sm">
+          <div>
+            <p className="text-teal-300 text-xs sm:text-sm font-medium">
+              {t("வணக்கம்", "Welcome back")} · {summary?.target_exam || user?.student_profile?.target_exam}
+            </p>
+            <h1 className="text-xl sm:text-2xl font-bold mt-1">
+              {t(`நல்வரவு, ${user?.full_name}!`, `Welcome, ${user?.full_name}!`)}
+            </h1>
+            <p className="text-slate-300 text-sm mt-1 tamil-leading">
+              {t(
+                "இன்றைய இலக்கை அடைய தினமும் சிறிது நேரம் பயிற்சி செய்யுங்கள்.",
+                "Stay consistent with your daily Tamil preparation target."
+              )}
+            </p>
+          </div>
+          <Link
+            to="/library"
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-semibold text-sm transition-colors shrink-0"
+          >
+            <BookOpen className="w-4 h-4" />
+            {t("பாடநூல்களைப் படி", "Open Digital Library")}
+          </Link>
+        </div>
+
+        {error && (
+          <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm">
+            {error}
+          </div>
+        )}
+
+        {loading ? (
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            {[1, 2, 3, 4].map((n) => (
+              <div key={n} className="h-28 bg-white rounded-2xl border border-slate-200 animate-pulse" />
+            ))}
+          </div>
+        ) : summary ? (
+          <>
+            {/* KPI Cards */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+                <div className="flex items-center justify-between text-slate-500 text-xs font-medium">
+                  <span>{t("இன்றைய இலக்கு", "Today's Target")}</span>
+                  <Target className="w-4 h-4 text-teal-600" />
+                </div>
+                <p className="text-2xl font-bold text-[#0F2342] mt-2">
+                  {summary.today_questions_attempted} / {summary.daily_question_goal}
+                </p>
+                <p className="text-xs text-slate-500 mt-1">
+                  {summary.today_study_minutes} / {summary.daily_study_goal_minutes} {t("நிமிடங்கள்", "mins")}
+                </p>
+              </div>
+
+              <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+                <div className="flex items-center justify-between text-slate-500 text-xs font-medium">
+                  <span>{t("துல்லிய சதவீதம்", "Accuracy")}</span>
+                  <TrendingUp className="w-4 h-4 text-teal-600" />
+                </div>
+                <p className="text-2xl font-bold text-teal-700 mt-2">{summary.accuracy_pct}%</p>
+                <p className="text-xs text-slate-500 mt-1">
+                  {t("மொத்த புள்ளிகள்:", "Total Points:")} {summary.total_points}
+                </p>
+              </div>
+
+              <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+                <div className="flex items-center justify-between text-slate-500 text-xs font-medium">
+                  <span>{t("தொடர் கற்றல் (Streak)", "Learning Streak")}</span>
+                  <Flame className="w-4 h-4 text-amber-500" />
+                </div>
+                <p className="text-2xl font-bold text-[#0F2342] mt-2">
+                  {summary.current_streak} {t("நாட்கள்", "days")}
+                </p>
+                <p className="text-xs text-slate-500 mt-1">
+                  <Clock className="w-3 h-3 inline mr-1" />
+                  {summary.total_study_minutes} {t("நிமிடம் மொத்தம்", "mins total")}
+                </p>
+              </div>
+
+              <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+                <div className="flex items-center justify-between text-slate-500 text-xs font-medium">
+                  <span>{t("இயல்கள் நிலை", "Chapters Status")}</span>
+                  <CheckCircle2 className="w-4 h-4 text-teal-600" />
+                </div>
+                <p className="text-2xl font-bold text-[#0F2342] mt-2">
+                  {summary.completed_chapters} / {summary.total_chapters}
+                </p>
+                <p className="text-xs text-slate-500 mt-1">
+                  {summary.pending_chapters} {t("நிலுவையில் உள்ளன", "pending")}
+                </p>
+              </div>
+            </div>
+
+            {/* Chart & Recommendations */}
+            <div className="grid lg:grid-cols-12 gap-6">
+              <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-6 shadow-xs">
+                <div className="flex items-center justify-between mb-4">
+                  <h2 className="font-bold text-[#0F2342] text-base flex items-center gap-2">
+                    <Calendar className="w-4 h-4 text-teal-700" />
+                    {t("வாராந்திர பயிற்சி செயல்திறன்", "Weekly Practice Activity")}
+                  </h2>
+                </div>
+                <div className="h-64 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={summary.weekly_chart}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                      <XAxis dataKey="label" tick={{ fontSize: 12 }} />
+                      <YAxis allowDecimals={false} tick={{ fontSize: 12 }} />
+                      <Tooltip />
+                      <Bar dataKey="questions" name={t("வினாக்கள்", "Questions")} fill="#0F2342" radius={[6, 6, 0, 0]} />
+                      <Bar dataKey="correct" name={t("சரி", "Correct")} fill="#0D9488" radius={[6, 6, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+
+              <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-6 shadow-xs flex flex-col justify-between">
+                <div>
+                  <h2 className="font-bold text-[#0F2342] text-base flex items-center gap-2 mb-3">
+                    <Award className="w-4 h-4 text-teal-700" />
+                    {t("அடுத்த பரிந்துரைக்கப்பட்ட செயல்", "Recommended Next Activity")}
+                  </h2>
+                  <div className="p-4 rounded-xl bg-teal-50 border border-teal-200 text-sm text-teal-900 tamil-leading">
+                    {summary.total_chapters === 0
+                      ? t(
+                          "நிர்வாகி 6–10 ஆம் வகுப்பு தமிழ் பாடநூல்களைப் பதிவேற்றியதும், டிஜிட்டல் நூலகத்தில் இயல் வாரியாகப் படிக்கத் தொடங்கலாம்.",
+                          "Once textbooks are uploaded by Admin, explore chapters in the Digital Library to begin."
+                        )
+                      : t(
+                          `டிஜிட்டல் நூலகத்தில் ${summary.pending_chapters} இயல்கள் படிக்கத் தயாராக உள்ளன. 6-ஆம் வகுப்பு தமிழ் பாடநூலில் இருந்து தொடங்கவும்.`,
+                          `You have ${summary.pending_chapters} chapters ready in the Digital Library. Start reading from 6th Std Tamil.`
+                        )}
+                  </div>
+                </div>
+
+                <div className="mt-5 pt-4 border-t border-slate-100">
+                  <h3 className="text-xs font-semibold text-slate-500 uppercase mb-2">
+                    {t("சமீபத்திய மாதிரித் தேர்வுகள்", "Recent Mock Tests")}
+                  </h3>
+                  {summary.recent_mock_tests.length === 0 ? (
+                    <p className="text-sm text-slate-500">
+                      {t("இதுவரை மாதிரித் தேர்வுகள் எழுதப்படவில்லை.", "No mock tests attempted yet.")}
+                    </p>
+                  ) : (
+                    <ul className="space-y-2">
+                      {summary.recent_mock_tests.map((attempt) => (
+                        <li
+                          key={attempt.id}
+                          className="flex items-center justify-between text-sm py-1.5 border-b border-slate-100 last:border-0"
+                        >
+                          <span>Mock #{attempt.mock_test_id}</span>
+                          <span className="font-semibold text-teal-700">
+                            {attempt.score} / {attempt.max_score} ({attempt.accuracy_pct}%)
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+            </div>
+          </>
+        ) : null}
+      </div>
+    </AppLayout>
+  );
+};

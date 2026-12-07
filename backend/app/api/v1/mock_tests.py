@@ -1,0 +1,444 @@
+from datetime import datetime, timedelta, timezone
+from typing import Any, Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session, joinedload
+
+from app.api.deps import get_current_admin, get_current_user
+from app.db.base import utc_now
+from app.db.session import get_db
+from app.models.assessment import MockTest, MockTestQuestion, StudentAnswer, TestAttempt
+from app.models.enums import MockTestCategory, TestAttemptStatus, UserRole, VerificationStatus
+from app.models.library import TextbookChapter
+from app.models.question import Question
+from app.models.user import User
+from app.services.progress_service import add_wrong_answer_to_revision, record_learning_activity
+
+router = APIRouter(prefix="/mock-tests", tags=["Mock Tests"])
+
+
+class MockTestCreateRequest(BaseModel):
+    title_ta: str = Field(..., min_length=3, max_length=255)
+    title_en: Optional[str] = None
+    description_ta: Optional[str] = None
+    test_category: MockTestCategory = MockTestCategory.CUSTOM
+    standard_class: Optional[int] = Field(default=None, ge=6, le=10)
+    chapter_id: Optional[int] = None
+    exam_year: Optional[int] = Field(default=None, ge=2000, le=2035)
+    total_questions: int = Field(default=10, ge=1, le=200)
+    duration_minutes: int = Field(default=15, ge=1, le=300)
+    marks_per_question: float = Field(default=1.5, gt=0)
+    negative_marks_per_wrong: float = Field(default=0.0, ge=0)
+    distribution_config: Optional[dict[str, Any]] = None
+    question_ids: list[int] = []
+    is_published: bool = True
+
+
+class SaveAttemptStateRequest(BaseModel):
+    answers: dict[str, str] = {}
+    marked_for_review: list[int] = []
+    elapsed_seconds: int = Field(default=0, ge=0)
+
+
+class SubmitMockTestRequest(BaseModel):
+    answers: dict[str, str] = {}
+    marked_for_review: list[int] = []
+    time_taken_seconds: int = Field(default=60, ge=0)
+    auto_submitted: bool = False
+
+
+@router.get("")
+def list_mock_tests(
+    test_category: Optional[str] = Query(default=None),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    stmt = select(MockTest).order_by(MockTest.id.desc())
+    if current_user.role != UserRole.ADMIN.value:
+        stmt = stmt.where(MockTest.is_published.is_(True))
+    if test_category:
+        stmt = stmt.where(MockTest.test_category == test_category)
+
+    tests = list(db.scalars(stmt))
+    return [
+        {
+            "id": t.id,
+            "title_ta": t.title_ta,
+            "title_en": t.title_en,
+            "description_ta": t.description_ta,
+            "test_category": t.test_category,
+            "standard_class": t.standard_class,
+            "chapter_id": t.chapter_id,
+            "exam_year": t.exam_year,
+            "total_questions": t.total_questions,
+            "max_marks": t.max_marks,
+            "duration_minutes": t.duration_minutes,
+            "marks_per_question": t.marks_per_question,
+            "negative_marks_per_wrong": t.negative_marks_per_wrong,
+            "distribution_config": t.distribution_config,
+            "is_published": t.is_published,
+            "created_at": t.created_at,
+        }
+        for t in tests
+    ]
+
+
+@router.post("", status_code=status.HTTP_201_CREATED)
+def create_mock_test(
+    payload: MockTestCreateRequest,
+    admin_user: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    if payload.question_ids:
+        selected_questions = list(
+            db.scalars(select(Question).where(Question.id.in_(payload.question_ids)))
+        )
+    else:
+        stmt = select(Question).where(Question.verification_status == VerificationStatus.PUBLISHED.value)
+        if payload.standard_class is not None:
+            stmt = stmt.where(Question.standard_class == payload.standard_class)
+        if payload.chapter_id is not None:
+            stmt = stmt.where(Question.chapter_id == payload.chapter_id)
+        if payload.exam_year is not None:
+            stmt = stmt.where(Question.exam_year == payload.exam_year)
+        selected_questions = list(db.scalars(stmt.limit(payload.total_questions)))
+
+    if not selected_questions:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="மாதிரித் தேர்வு உருவாக்க வெளியிடப்பட்ட வினாக்கள் தேவை.",
+        )
+
+    actual_count = len(selected_questions)
+    max_marks = round(actual_count * payload.marks_per_question, 2)
+
+    test = MockTest(
+        title_ta=payload.title_ta.strip(),
+        title_en=payload.title_en.strip() if payload.title_en else None,
+        description_ta=payload.description_ta,
+        test_category=payload.test_category.value,
+        standard_class=payload.standard_class,
+        chapter_id=payload.chapter_id,
+        exam_year=payload.exam_year,
+        total_questions=actual_count,
+        max_marks=max_marks,
+        duration_minutes=payload.duration_minutes,
+        marks_per_question=payload.marks_per_question,
+        negative_marks_per_wrong=payload.negative_marks_per_wrong,
+        distribution_config=payload.distribution_config,
+        is_published=payload.is_published,
+        created_by=admin_user.id,
+    )
+    db.add(test)
+    db.flush()
+
+    for idx, q in enumerate(selected_questions, start=1):
+        db.add(
+            MockTestQuestion(
+                mock_test_id=test.id,
+                question_id=q.id,
+                question_order=idx,
+            )
+        )
+    db.commit()
+    db.refresh(test)
+    return {"id": test.id, "title_ta": test.title_ta, "total_questions": test.total_questions, "max_marks": test.max_marks}
+
+
+@router.post("/{test_id}/start")
+def start_or_resume_mock_test(
+    test_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    test = db.get(MockTest, test_id)
+    if not test or (not test.is_published and current_user.role != UserRole.ADMIN.value):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="மாதிரித் தேர்வு கிடைக்கவில்லை.")
+
+    existing_attempt = db.scalar(
+        select(TestAttempt).where(
+            TestAttempt.user_id == current_user.id,
+            TestAttempt.mock_test_id == test_id,
+            TestAttempt.status == TestAttemptStatus.IN_PROGRESS.value,
+        )
+    )
+
+    now = utc_now()
+    if existing_attempt:
+        expires_at = existing_attempt.expires_at
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+        if expires_at > now:
+            attempt = existing_attempt
+        else:
+            attempt = _finalize_attempt(
+                db=db,
+                attempt=existing_attempt,
+                test=test,
+                answers_map=(existing_attempt.saved_state_json or {}).get("answers", {}),
+                marked_ids=(existing_attempt.saved_state_json or {}).get("marked_for_review", []),
+                time_taken_seconds=test.duration_minutes * 60,
+                auto_submitted=True,
+            )
+            return {"expired_auto_submitted": True, "attempt_id": attempt.id}
+    else:
+        attempt = TestAttempt(
+            user_id=current_user.id,
+            mock_test_id=test_id,
+            status=TestAttemptStatus.IN_PROGRESS.value,
+            started_at=now,
+            expires_at=now + timedelta(minutes=test.duration_minutes),
+            max_score=test.max_marks,
+            saved_state_json={"answers": {}, "marked_for_review": [], "elapsed_seconds": 0},
+        )
+        db.add(attempt)
+        db.commit()
+        db.refresh(attempt)
+
+    links = list(
+        db.scalars(
+            select(MockTestQuestion)
+            .where(MockTestQuestion.mock_test_id == test_id)
+            .order_by(MockTestQuestion.question_order)
+        )
+    )
+    q_ids = [link.question_id for link in links]
+    q_map = {
+        q.id: q
+        for q in db.scalars(select(Question).options(joinedload(Question.options)).where(Question.id.in_(q_ids))).unique()
+    }
+
+    expires_at = attempt.expires_at
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    remaining_seconds = max(0, int((expires_at - now).total_seconds()))
+
+    return {
+        "attempt_id": attempt.id,
+        "mock_test": {
+            "id": test.id,
+            "title_ta": test.title_ta,
+            "duration_minutes": test.duration_minutes,
+            "total_questions": test.total_questions,
+            "max_marks": test.max_marks,
+            "marks_per_question": test.marks_per_question,
+            "negative_marks_per_wrong": test.negative_marks_per_wrong,
+        },
+        "remaining_seconds": remaining_seconds,
+        "saved_state": attempt.saved_state_json or {"answers": {}, "marked_for_review": []},
+        "questions": [
+            {
+                "id": q_map[link.question_id].id,
+                "order": link.question_order,
+                "question_text_ta": q_map[link.question_id].question_text_ta,
+                "question_format": q_map[link.question_id].question_format,
+                "options": [
+                    {
+                        "id": opt.id,
+                        "option_label": opt.option_label,
+                        "option_text_ta": opt.option_text_ta,
+                        "display_order": opt.display_order,
+                    }
+                    for opt in q_map[link.question_id].options
+                ],
+            }
+            for link in links
+            if link.question_id in q_map
+        ],
+    }
+
+
+@router.patch("/attempts/{attempt_id}/save")
+def save_attempt_progress(
+    attempt_id: int,
+    payload: SaveAttemptStateRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    attempt = db.get(TestAttempt, attempt_id)
+    if not attempt or attempt.user_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="தேர்வு முயற்சி கிடைக்கவில்லை.")
+    if attempt.status != TestAttemptStatus.IN_PROGRESS.value:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="தேர்வு ஏற்கனவே சமர்ப்பிக்கப்பட்டது.")
+
+    attempt.saved_state_json = {
+        "answers": payload.answers,
+        "marked_for_review": payload.marked_for_review,
+        "elapsed_seconds": payload.elapsed_seconds,
+    }
+    db.commit()
+    return {"saved": True}
+
+
+def _finalize_attempt(
+    db: Session,
+    attempt: TestAttempt,
+    test: MockTest,
+    answers_map: dict[str, str],
+    marked_ids: list[int],
+    time_taken_seconds: int,
+    auto_submitted: bool,
+) -> TestAttempt:
+    links = list(
+        db.scalars(
+            select(MockTestQuestion)
+            .where(MockTestQuestion.mock_test_id == test.id)
+            .order_by(MockTestQuestion.question_order)
+        )
+    )
+    q_ids = [link.question_id for link in links]
+    questions = {
+        q.id: q
+        for q in db.scalars(select(Question).where(Question.id.in_(q_ids)))
+    }
+
+    correct = 0
+    incorrect = 0
+    unanswered = 0
+    marked_set = set(marked_ids)
+
+    for link in links:
+        q = questions.get(link.question_id)
+        if not q:
+            continue
+        selected = (answers_map.get(str(q.id)) or "").strip()
+        if not selected:
+            unanswered += 1
+            is_correct = False
+        elif selected.lower() == q.correct_answer.strip().lower():
+            correct += 1
+            is_correct = True
+        else:
+            incorrect += 1
+            is_correct = False
+            add_wrong_answer_to_revision(db, attempt.user_id, q.id, q.chapter_id)
+
+        db.add(
+            StudentAnswer(
+                user_id=attempt.user_id,
+                question_id=q.id,
+                test_attempt_id=attempt.id,
+                selected_answer=selected or None,
+                is_correct=is_correct,
+                is_marked_for_review=q.id in marked_set,
+                answered_at=datetime.now(timezone.utc),
+            )
+        )
+
+    score = round(
+        (correct * test.marks_per_question) - (incorrect * test.negative_marks_per_wrong),
+        2,
+    )
+    attempted = correct + incorrect
+    total_q = len(links)
+    accuracy = round((correct / total_q) * 100, 1) if total_q > 0 else 0.0
+
+    attempt.status = (
+        TestAttemptStatus.AUTO_SUBMITTED.value if auto_submitted else TestAttemptStatus.SUBMITTED.value
+    )
+    attempt.submitted_at = utc_now()
+    attempt.time_taken_seconds = time_taken_seconds
+    attempt.total_attempted = attempted
+    attempt.correct_count = correct
+    attempt.incorrect_count = incorrect
+    attempt.unanswered_count = unanswered
+    attempt.score = score
+    attempt.max_score = test.max_marks
+    attempt.accuracy_pct = accuracy
+
+    points_earned = 15 + (correct * 3)
+    record_learning_activity(
+        db=db,
+        user_id=attempt.user_id,
+        questions_attempted=attempted,
+        correct_answers=correct,
+        study_minutes=max(1, round(time_taken_seconds / 60)),
+        mock_tests_completed=1,
+        points_earned=points_earned,
+    )
+    db.commit()
+    db.refresh(attempt)
+    return attempt
+
+
+@router.post("/attempts/{attempt_id}/submit")
+def submit_mock_test_attempt(
+    attempt_id: int,
+    payload: SubmitMockTestRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    attempt = db.get(TestAttempt, attempt_id)
+    if not attempt or attempt.user_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="தேர்வு முயற்சி கிடைக்கவில்லை.")
+    if attempt.status != TestAttemptStatus.IN_PROGRESS.value:
+        return {"attempt_id": attempt.id, "already_submitted": True}
+
+    test = db.get(MockTest, attempt.mock_test_id)
+    _finalize_attempt(
+        db=db,
+        attempt=attempt,
+        test=test,
+        answers_map=payload.answers,
+        marked_ids=payload.marked_for_review,
+        time_taken_seconds=payload.time_taken_seconds,
+        auto_submitted=payload.auto_submitted,
+    )
+    return {"attempt_id": attempt.id, "status": attempt.status}
+
+
+@router.get("/attempts/{attempt_id}/result")
+def get_mock_test_result(
+    attempt_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    attempt = db.get(TestAttempt, attempt_id)
+    if not attempt or (attempt.user_id != current_user.id and current_user.role != UserRole.ADMIN.value):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="தேர்வு முடிவு கிடைக்கவில்லை.")
+
+    test = db.get(MockTest, attempt.mock_test_id)
+    answers = list(
+        db.scalars(select(StudentAnswer).where(StudentAnswer.test_attempt_id == attempt.id))
+    )
+
+    review = []
+    for ans in answers:
+        q = db.get(Question, ans.question_id)
+        if not q:
+            continue
+        ch_title = None
+        if q.chapter_id:
+            ch = db.get(TextbookChapter, q.chapter_id)
+            ch_title = ch.title_ta if ch else None
+        review.append(
+            {
+                "question_id": q.id,
+                "question_text_ta": q.question_text_ta,
+                "selected_answer": ans.selected_answer,
+                "correct_answer": q.correct_answer,
+                "is_correct": ans.is_correct,
+                "explanation_ta": q.explanation_ta,
+                "standard_class": q.standard_class,
+                "chapter_title_ta": ch_title,
+                "page_number": q.page_number,
+            }
+        )
+
+    return {
+        "attempt_id": attempt.id,
+        "mock_test_title_ta": test.title_ta if test else "",
+        "status": attempt.status,
+        "score": attempt.score,
+        "max_score": attempt.max_score,
+        "accuracy_pct": attempt.accuracy_pct,
+        "total_attempted": attempt.total_attempted,
+        "correct_count": attempt.correct_count,
+        "incorrect_count": attempt.incorrect_count,
+        "unanswered_count": attempt.unanswered_count,
+        "time_taken_seconds": attempt.time_taken_seconds,
+        "submitted_at": attempt.submitted_at,
+        "review": review,
+    }

@@ -1,0 +1,175 @@
+import React, { useEffect, useState } from "react";
+import { LineChart as LineIcon, Sparkles, TrendingDown, TrendingUp } from "lucide-react";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import { apiRequest } from "../api/client";
+import { AppLayout } from "../components/Layout";
+import { useLang } from "../context/LanguageContext";
+
+interface AnalyticsData {
+  overall_accuracy_pct: number;
+  total_questions_answered: number;
+  avg_time_per_question_sec: number;
+  learning_consistency_days_14: number;
+  category_performance: Array<{ label_ta: string; accuracy_pct: number; total: number }>;
+  strong_chapters: Array<{ chapter_title_ta: string; accuracy_pct: number }>;
+  weak_chapters: Array<{ chapter_title_ta: string; accuracy_pct: number }>;
+  repeatedly_wrong_questions: Array<{ question_id: number; question_text_ta: string; wrong_count: number }>;
+  mock_test_trends: Array<{ title_ta: string; accuracy_pct: number; score: number }>;
+  recommendations_ta: string[];
+}
+
+export const PerformanceAnalyticsPage: React.FC = () => {
+  const { t } = useLang();
+  const [data, setData] = useState<AnalyticsData | null>(null);
+
+  useEffect(() => {
+    apiRequest<AnalyticsData>("/analytics/performance").then(setData);
+  }, []);
+
+  return (
+    <AppLayout>
+      <div className="space-y-6">
+        <div>
+          <h1 className="text-2xl font-bold text-[#0F2342] flex items-center gap-2.5">
+            <LineIcon className="w-6 h-6 text-teal-700" />
+            {t("AI திறன் பகுப்பாய்வு", "AI Performance Analysis")}
+          </h1>
+          <p className="text-sm text-slate-600 mt-1">
+            {t(
+              "உங்கள் உண்மையான பயிற்சி & தேர்வுத் தரவுகளின் அடிப்படையில் தனிப்பயனாக்கப்பட்ட தமிழ் பரிந்துரைகள்.",
+              "Personalized Tamil recommendations grounded in your actual practice and mock test metrics."
+            )}
+          </p>
+        </div>
+
+        {!data ? (
+          <div className="h-40 bg-white rounded-2xl border border-slate-200 animate-pulse" />
+        ) : (
+          <>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="bg-white rounded-2xl border border-slate-200 p-5">
+                <p className="text-xs text-slate-500">{t("ஒட்டுமொத்த துல்லியம்", "Overall Accuracy")}</p>
+                <p className="text-2xl font-bold text-teal-700 mt-1">{data.overall_accuracy_pct}%</p>
+              </div>
+              <div className="bg-white rounded-2xl border border-slate-200 p-5">
+                <p className="text-xs text-slate-500">{t("பதிலளித்த வினாக்கள்", "Questions Attempted")}</p>
+                <p className="text-2xl font-bold text-[#0F2342] mt-1">{data.total_questions_answered}</p>
+              </div>
+              <div className="bg-white rounded-2xl border border-slate-200 p-5">
+                <p className="text-xs text-slate-500">{t("ஒரு வினாவிற்கு நேரம்", "Avg Time / Question")}</p>
+                <p className="text-2xl font-bold text-[#0F2342] mt-1">{data.avg_time_per_question_sec}s</p>
+              </div>
+              <div className="bg-white rounded-2xl border border-slate-200 p-5">
+                <p className="text-xs text-slate-500">{t("தொடர் நாட்கள் (14d)", "Consistency (14d)")}</p>
+                <p className="text-2xl font-bold text-[#0F2342] mt-1">{data.learning_consistency_days_14} / 14</p>
+              </div>
+            </div>
+
+            {/* AI Recommendations */}
+            <div className="bg-teal-50 border border-teal-200 rounded-2xl p-6 space-y-3">
+              <h2 className="font-bold text-[#0F2342] flex items-center gap-2">
+                <Sparkles className="w-5 h-5 text-teal-700" />
+                {t("தனிப்பயன் AI தமிழ் பரிந்துரைகள்", "Personalized Tamil Study Recommendations")}
+              </h2>
+              <ul className="space-y-2 text-sm text-teal-950 tamil-leading">
+                {data.recommendations_ta.map((rec, i) => (
+                  <li key={i} className="bg-white/80 rounded-xl p-3 border border-teal-200/70">
+                    {rec}
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            {/* Charts */}
+            <div className="grid lg:grid-cols-2 gap-6">
+              <div className="bg-white rounded-2xl border border-slate-200 p-5">
+                <h3 className="font-bold text-[#0F2342] text-sm mb-4">
+                  {t("பிரிவு வாரியான துல்லியம் (%)", "Category Accuracy (%)")}
+                </h3>
+                <div className="h-64">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={data.category_performance}>
+                      <CartesianGrid strokeDasharray="3 3" />
+                      <XAxis dataKey="label_ta" tick={{ fontSize: 11 }} />
+                      <YAxis domain={[0, 100]} />
+                      <Tooltip />
+                      <Bar dataKey="accuracy_pct" fill="#0D9488" radius={[6, 6, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+
+              <div className="bg-white rounded-2xl border border-slate-200 p-5">
+                <h3 className="font-bold text-[#0F2342] text-sm mb-4">
+                  {t("மாதிரித் தேர்வு மதிப்பெண் போக்கு", "Mock Test Accuracy Trend")}
+                </h3>
+                <div className="h-64">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={data.mock_test_trends}>
+                      <CartesianGrid strokeDasharray="3 3" />
+                      <XAxis dataKey="title_ta" tick={{ fontSize: 11 }} />
+                      <YAxis domain={[0, 100]} />
+                      <Tooltip />
+                      <Line type="monotone" dataKey="accuracy_pct" stroke="#0F2342" strokeWidth={2.5} />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+            </div>
+
+            {/* Strong vs Weak */}
+            <div className="grid sm:grid-cols-2 gap-4">
+              <div className="bg-white rounded-2xl border border-slate-200 p-5">
+                <h3 className="font-bold text-emerald-800 text-sm flex items-center gap-2 mb-3">
+                  <TrendingUp className="w-4 h-4" />
+                  {t("வலுவான இயல்கள்", "Strong Chapters")}
+                </h3>
+                {data.strong_chapters.length === 0 ? (
+                  <p className="text-xs text-slate-500">{t("இன்னும் தரவு இல்லை.", "No data yet.")}</p>
+                ) : (
+                  <ul className="space-y-1.5 text-sm">
+                    {data.strong_chapters.map((c) => (
+                      <li key={c.chapter_title_ta} className="flex justify-between">
+                        <span>{c.chapter_title_ta}</span>
+                        <span className="font-semibold text-emerald-700">{c.accuracy_pct}%</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              <div className="bg-white rounded-2xl border border-slate-200 p-5">
+                <h3 className="font-bold text-rose-800 text-sm flex items-center gap-2 mb-3">
+                  <TrendingDown className="w-4 h-4" />
+                  {t("கவனம் தேவைப்படும் இயல்கள்", "Weak Chapters Needing Revision")}
+                </h3>
+                {data.weak_chapters.length === 0 ? (
+                  <p className="text-xs text-slate-500">{t("இன்னும் தரவு இல்லை.", "No data yet.")}</p>
+                ) : (
+                  <ul className="space-y-1.5 text-sm">
+                    {data.weak_chapters.map((c) => (
+                      <li key={c.chapter_title_ta} className="flex justify-between">
+                        <span>{c.chapter_title_ta}</span>
+                        <span className="font-semibold text-rose-600">{c.accuracy_pct}%</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+    </AppLayout>
+  );
+};

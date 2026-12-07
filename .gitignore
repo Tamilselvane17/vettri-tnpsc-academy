@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Node / Frontend
+node_modules/
+dist/
+.vite/
+
+# Environment & Secrets
+.env
+*.env.local
+
+# Local Storage & SQLite DB
+storage/textbooks/*
+!storage/textbooks/.gitkeep
+storage/question_papers/*
+!storage/question_papers/.gitkeep
+storage/backups/*
+!storage/backups/.gitkeep
+*.db
+*.sqlite
+*.sqlite3
