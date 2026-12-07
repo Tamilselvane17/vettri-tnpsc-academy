@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { CheckCircle2, Save, User as UserIcon } from "lucide-react";
+import { CheckCircle2, Lock, Save, User as UserIcon } from "lucide-react";
 import { apiRequest } from "../api/client";
 import { AppLayout } from "../components/Layout";
 import { useAuth } from "../context/AuthContext";
@@ -27,6 +27,35 @@ export const StudentProfilePage: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState("");
   const [error, setError] = useState("");
+
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [pwdMsg, setPwdMsg] = useState("");
+  const [pwdError, setPwdError] = useState("");
+  const [changingPwd, setChangingPwd] = useState(false);
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPwdMsg("");
+    setPwdError("");
+    setChangingPwd(true);
+    try {
+      const res = await apiRequest<{ message: string }>("/auth/change-password", {
+        method: "POST",
+        body: JSON.stringify({
+          current_password: currentPassword,
+          new_password: newPassword,
+        }),
+      });
+      setPwdMsg(res.message);
+      setCurrentPassword("");
+      setNewPassword("");
+    } catch (err) {
+      setPwdError(err instanceof Error ? err.message : "Password change failed");
+    } finally {
+      setChangingPwd(false);
+    }
+  };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -191,6 +220,59 @@ export const StudentProfilePage: React.FC = () => {
           >
             <Save className="w-4 h-4" />
             {saving ? t("சேமிக்கிறது...", "Saving...") : t("மாற்றங்களைச் சேமி", "Save Changes")}
+          </button>
+        </form>
+
+        {/* Change Password Section (Admin & Student) */}
+        <form onSubmit={handleChangePassword} className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-4">
+          <h2 className="font-bold text-[#0F2342] text-base flex items-center gap-2">
+            <Lock className="w-4 h-4 text-teal-700" />
+            {t("கடவுச்சொல் மாற்று", "Change Password")}
+          </h2>
+          {pwdMsg && (
+            <div className="p-3 rounded-xl bg-teal-50 border border-teal-200 text-teal-800 text-sm">
+              {pwdMsg}
+            </div>
+          )}
+          {pwdError && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm">
+              {pwdError}
+            </div>
+          )}
+          <div className="grid sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">
+                {t("தற்போதைய கடவுச்சொல்", "Current Password")}
+              </label>
+              <input
+                type="password"
+                required
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">
+                {t("புதிய கடவுச்சொல் (குறைந்தது 8 எழுத்து)", "New Password (min 8 chars)")}
+              </label>
+              <input
+                type="password"
+                required
+                minLength={8}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+              />
+            </div>
+          </div>
+          <button
+            type="submit"
+            disabled={changingPwd}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-teal-700 text-white text-sm font-semibold hover:bg-teal-800 cursor-pointer"
+          >
+            <Lock className="w-4 h-4" />
+            {changingPwd ? t("மாற்றுகிறது...", "Updating...") : t("கடவுச்சொல்லை மாற்று", "Update Password")}
           </button>
         </form>
       </div>

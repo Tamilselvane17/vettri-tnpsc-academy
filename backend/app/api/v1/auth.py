@@ -20,6 +20,7 @@ from app.db.session import get_db
 from app.models.enums import UserRole
 from app.models.user import StudentProfile, User
 from app.schemas.auth import (
+    ChangePasswordRequest,
     ForgotPasswordRequest,
     LoginRequest,
     ProfileUpdateRequest,
@@ -242,3 +243,19 @@ def update_my_profile(
     db.commit()
     db.refresh(user)
     return UserOut.model_validate(user)
+
+
+@router.post("/change-password")
+def change_password(
+    payload: ChangePasswordRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not verify_password(payload.current_password, current_user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="தற்போதைய கடவுச்சொல் தவறானது.",
+        )
+    current_user.password_hash = hash_password(payload.new_password)
+    db.commit()
+    return {"message": "கடவுச்சொல் வெற்றிகரமாக மாற்றப்பட்டது."}

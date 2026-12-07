@@ -126,6 +126,18 @@ def test_phase2_auth_rbac_and_profile(client):
     )
     assert login_res.status_code == 200
 
+    # Authenticated change-password flow
+    chg_res = client.post(
+        "/api/v1/auth/change-password",
+        headers={"Authorization": f"Bearer {login_res.json()['access_token']}"},
+        json={"current_password": "NewPassword@123", "new_password": "UpdatedPass@123"},
+    )
+    assert chg_res.status_code == 200
+    assert client.post(
+        "/api/v1/auth/login",
+        json={"email": "kavin@example.com", "password": "UpdatedPass@123"},
+    ).status_code == 200
+
 
 def test_phase3_admin_document_upload_processing_search_and_cleanup(client):
     # Login as seeded admin

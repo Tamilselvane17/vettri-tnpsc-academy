@@ -96,7 +96,7 @@ def _call_gemini_for_questions(
     settings = get_settings()
     if not settings.GEMINI_API_KEY or not settings.GEMINI_API_KEY.strip():
         raise RuntimeError(
-            "GEMINI_API_KEY கட்டமைக்கப்படவில்லை. AI வினா உருவாக்கத்திற்கு .env கோப்பில் GEMINI_API_KEY சேர்க்கவும்."
+            "GEMINI_API_KEY கட்டமைக்கப்படவில்லை. Render Environment Variables (அல்லது backend/.env கோப்பில்) GEMINI_API_KEY சேர்த்து மீண்டும் முயற்சிக்கவும்."
         )
 
     from google import genai

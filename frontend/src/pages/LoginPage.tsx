@@ -28,14 +28,9 @@ export const LoginPage: React.FC = () => {
     }
   };
 
-  const fillDemo = (role: "student" | "admin") => {
-    if (role === "admin") {
-      setEmail("admin@tamiltnpsc.academy");
-      setPassword("Admin@12345");
-    } else {
-      setEmail("student@tamiltnpsc.academy");
-      setPassword("Student@12345");
-    }
+  const fillStudentDemo = () => {
+    setEmail("student@tamiltnpsc.academy");
+    setPassword("Student@12345");
   };
 
   return (
@@ -115,27 +110,20 @@ export const LoginPage: React.FC = () => {
             </button>
           </form>
 
-          <div className="mt-5 pt-5 border-t border-slate-100">
-            <p className="text-xs text-slate-500 mb-2">
-              {t("சோதனைக் கணக்குகள் (Quick Fill):", "Demo Accounts (Quick Fill):")}
-            </p>
-            <div className="grid grid-cols-2 gap-2">
+          {import.meta.env.DEV && (
+            <div className="mt-5 pt-5 border-t border-slate-100">
+              <p className="text-xs text-slate-500 mb-2">
+                {t("சோதனை மாணவர் கணக்கு (Dev Only):", "Demo Student Account (Dev Only):")}
+              </p>
               <button
                 type="button"
-                onClick={() => fillDemo("student")}
-                className="px-3 py-2 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                onClick={fillStudentDemo}
+                className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
               >
-                {t("மாணவர் கணக்கு", "Student Demo")}
-              </button>
-              <button
-                type="button"
-                onClick={() => fillDemo("admin")}
-                className="px-3 py-2 rounded-lg border border-teal-200 bg-teal-50/50 text-xs font-medium text-teal-800 hover:bg-teal-50 cursor-pointer"
-              >
-                {t("நிர்வாகி கணக்கு", "Admin Demo")}
+                {t("மாணவர் கணக்கு நிரப்பு", "Fill Student Demo")}
               </button>
             </div>
-          </div>
+          )}
 
           <p className="mt-6 text-center text-sm text-slate-600">
             {t("புதிய மாணவரா?", "New student?")}{" "}
