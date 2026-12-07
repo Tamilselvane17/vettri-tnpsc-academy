@@ -52,18 +52,19 @@ def get_dashboard_summary(
     ) or 0
     pending_chapters = max(0, int(total_chapters) - int(completed_chapters))
 
-    week_start = today - timedelta(days=6)
-    weekly_rows = list(
+    cal_start = today - timedelta(days=29)
+    cal_rows = list(
         db.scalars(
             select(DailyProgress)
             .where(
                 DailyProgress.user_id == current_user.id,
-                DailyProgress.progress_date >= week_start,
+                DailyProgress.progress_date >= cal_start,
             )
             .order_by(DailyProgress.progress_date)
         )
     )
-    by_date = {row.progress_date: row for row in weekly_rows}
+    by_date = {row.progress_date: row for row in cal_rows}
+    week_start = today - timedelta(days=6)
     weekly_chart = []
     for offset in range(7):
         day = week_start + timedelta(days=offset)
@@ -75,6 +76,20 @@ def get_dashboard_summary(
                 "questions": rec.questions_attempted if rec else 0,
                 "correct": rec.correct_answers if rec else 0,
                 "minutes": rec.study_minutes if rec else 0,
+            }
+        )
+
+    calendar_30d = []
+    for offset in range(30):
+        day = cal_start + timedelta(days=offset)
+        rec = by_date.get(day)
+        calendar_30d.append(
+            {
+                "date": day.isoformat(),
+                "day_num": day.day,
+                "questions_attempted": rec.questions_attempted if rec else 0,
+                "study_minutes": rec.study_minutes if rec else 0,
+                "goal_met": bool(rec.goal_met) if rec else False,
             }
         )
 
@@ -101,6 +116,7 @@ def get_dashboard_summary(
         "pending_chapters": int(pending_chapters),
         "total_chapters": int(total_chapters),
         "weekly_chart": weekly_chart,
+        "calendar_30d": calendar_30d,
         "recent_mock_tests": [
             {
                 "id": attempt.id,

@@ -44,6 +44,13 @@ interface DashboardSummary {
     correct: number;
     minutes: number;
   }>;
+  calendar_30d?: Array<{
+    date: string;
+    day_num: number;
+    questions_attempted: number;
+    study_minutes: number;
+    goal_met: boolean;
+  }>;
   recent_mock_tests: Array<{
     id: number;
     mock_test_id: number;
@@ -232,6 +239,49 @@ export const StudentDashboardPage: React.FC = () => {
                 </div>
               </div>
             </div>
+
+            {/* Daily Progress Calendar (Last 30 Days) */}
+            {summary.calendar_30d && summary.calendar_30d.length > 0 && (
+              <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="font-bold text-[#0F2342] text-base flex items-center gap-2">
+                    <Calendar className="w-4 h-4 text-teal-700" />
+                    {t("30-நாள் தினசரி முன்னேற்ற நாட்காட்டி", "30-Day Daily Progress Calendar")}
+                  </h2>
+                  <div className="flex items-center gap-3 text-xs text-slate-500">
+                    <span className="inline-flex items-center gap-1">
+                      <span className="w-3 h-3 rounded bg-slate-100 border border-slate-200 inline-block" />
+                      {t("பயிற்சி இல்லை", "Inactive")}
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <span className="w-3 h-3 rounded bg-teal-200 inline-block" />
+                      {t("பயிற்சி", "Active")}
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <span className="w-3 h-3 rounded bg-teal-600 inline-block" />
+                      {t("இலக்கு நிறைவு", "Goal Met")}
+                    </span>
+                  </div>
+                </div>
+                <div className="grid grid-cols-10 sm:grid-cols-15 gap-2">
+                  {summary.calendar_30d.map((day) => (
+                    <div
+                      key={day.date}
+                      title={`${day.date}: ${day.questions_attempted} Qs, ${day.study_minutes} mins`}
+                      className={`h-9 rounded-lg flex items-center justify-center text-xs font-semibold border ${
+                        day.goal_met
+                          ? "bg-teal-600 text-white border-teal-700"
+                          : day.questions_attempted > 0 || day.study_minutes > 0
+                          ? "bg-teal-100 text-teal-900 border-teal-300"
+                          : "bg-slate-50 text-slate-400 border-slate-200"
+                      }`}
+                    >
+                      {day.day_num}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </>
         ) : null}
       </div>

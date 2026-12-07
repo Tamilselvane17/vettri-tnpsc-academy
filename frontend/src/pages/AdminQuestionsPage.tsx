@@ -60,6 +60,7 @@ export const AdminQuestionsPage: React.FC = () => {
   const [msg, setMsg] = useState("");
   const [generating, setGenerating] = useState(false);
   const [showManualModal, setShowManualModal] = useState(false);
+  const [editingQ, setEditingQ] = useState<QuestionItem | null>(null);
 
   const [genForm, setGenForm] = useState({
     sourceKind: "textbook" as "textbook" | "question_paper",
@@ -187,6 +188,25 @@ export const AdminQuestionsPage: React.FC = () => {
 
   const handleDelete = async (id: number) => {
     await apiRequest(`/questions/${id}`, { method: "DELETE" });
+    await loadAll();
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingQ) return;
+    await apiRequest(`/questions/${editingQ.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({
+        question_text_ta: editingQ.question_text_ta,
+        correct_answer: editingQ.correct_answer,
+        explanation_ta: editingQ.explanation_ta,
+        difficulty: editingQ.difficulty,
+        category: editingQ.category,
+        page_number: editingQ.page_number,
+      }),
+    });
+    setEditingQ(null);
+    setMsg(t("வினா திருத்தப்பட்டுச் சேமிக்கப்பட்டது.", "Question updated."));
     await loadAll();
   };
 
@@ -452,6 +472,12 @@ export const AdminQuestionsPage: React.FC = () => {
                       </button>
                     )}
                     <button
+                      onClick={() => setEditingQ(q)}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50 cursor-pointer"
+                    >
+                      {t("திருத்து", "Edit")}
+                    </button>
+                    <button
                       onClick={() => handleDelete(q.id)}
                       className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-rose-200 text-rose-700 text-xs font-semibold hover:bg-rose-50 cursor-pointer"
                     >
@@ -569,6 +595,63 @@ export const AdminQuestionsPage: React.FC = () => {
             />
             <button type="submit" className="w-full py-2.5 rounded-xl bg-[#0F2342] text-white text-sm font-semibold cursor-pointer">
               {t("சேமி & வெளியிடு", "Save & Publish")}
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* Edit Question Modal */}
+      {editingQ && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+          <form onSubmit={handleSaveEdit} className="bg-white rounded-2xl max-w-xl w-full p-6 space-y-3 shadow-xl">
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold text-[#0F2342]">{t(`வினா #${editingQ.id} திருத்து`, `Edit Question #${editingQ.id}`)}</h3>
+              <button type="button" onClick={() => setEditingQ(null)} className="cursor-pointer">
+                <X className="w-5 h-5 text-slate-400" />
+              </button>
+            </div>
+            <textarea
+              required
+              rows={3}
+              value={editingQ.question_text_ta}
+              onChange={(e) => setEditingQ({ ...editingQ, question_text_ta: e.target.value })}
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+            />
+            <div className="grid grid-cols-3 gap-2">
+              <input
+                value={editingQ.correct_answer}
+                onChange={(e) => setEditingQ({ ...editingQ, correct_answer: e.target.value })}
+                placeholder="Correct Answer"
+                className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
+              />
+              <select
+                value={editingQ.difficulty}
+                onChange={(e) => setEditingQ({ ...editingQ, difficulty: e.target.value })}
+                className="px-2.5 py-2 rounded-xl border border-slate-300 text-xs bg-white"
+              >
+                <option value="easy">Easy</option>
+                <option value="medium">Medium</option>
+                <option value="hard">Hard</option>
+              </select>
+              <input
+                type="number"
+                value={editingQ.page_number || ""}
+                onChange={(e) =>
+                  setEditingQ({ ...editingQ, page_number: e.target.value ? Number(e.target.value) : null })
+                }
+                placeholder="Page No."
+                className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
+              />
+            </div>
+            <textarea
+              required
+              rows={3}
+              value={editingQ.explanation_ta}
+              onChange={(e) => setEditingQ({ ...editingQ, explanation_ta: e.target.value })}
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+            />
+            <button type="submit" className="w-full py-2.5 rounded-xl bg-teal-700 text-white text-sm font-semibold cursor-pointer">
+              {t("மாற்றங்களைச் சேமி", "Save Changes")}
             </button>
           </form>
         </div>

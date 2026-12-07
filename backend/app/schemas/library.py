@@ -28,6 +28,16 @@ class ChapterOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class ChapterUpdate(BaseModel):
+    chapter_number: Optional[int] = Field(default=None, ge=1, le=50)
+    title_ta: Optional[str] = Field(default=None, min_length=1, max_length=255)
+    title_en: Optional[str] = Field(default=None, max_length=255)
+    unit_name: Optional[str] = Field(default=None, max_length=150)
+    start_page: Optional[int] = Field(default=None, ge=1)
+    end_page: Optional[int] = Field(default=None, ge=1)
+    summary_ta: Optional[str] = None
+
+
 class TextbookOut(BaseModel):
     id: int
     title_ta: str
@@ -91,3 +101,61 @@ class SearchResponse(BaseModel):
     query: str
     total_hits: int
     hits: list[ChunkSearchHit]
+
+
+class BookReaderPageOut(BaseModel):
+    page_number: int
+    chapter_id: Optional[int] = None
+    chapter_title_ta: Optional[str] = None
+    content_text: str
+    extraction_method: str
+
+
+class BookReaderResponse(BaseModel):
+    source_type: str
+    document_id: int
+    title_ta: str
+    title_en: Optional[str] = None
+    standard_class: Optional[int] = None
+    exam_name: Optional[str] = None
+    exam_year: Optional[int] = None
+    total_pages: int
+    chapters: list[ChapterOut] = []
+    pages: list[BookReaderPageOut] = []
+
+
+class IngestChapterItem(BaseModel):
+    chapter_number: int
+    title_ta: str
+    start_page: int
+    end_page: int
+
+
+class IngestDocumentRequest(BaseModel):
+    source_type: str = Field(..., pattern="^(textbook|question_paper)$")
+    title_ta: str
+    title_en: Optional[str] = None
+    standard_class: Optional[int] = Field(default=None, ge=6, le=10)
+    term: Optional[str] = None
+    academic_year: Optional[str] = None
+    exam_name: Optional[str] = None
+    exam_year: Optional[int] = None
+    file_name: str
+    file_size_bytes: int
+    file_hash_sha256: str
+    total_pages: int
+    chapters: list[IngestChapterItem] = []
+
+
+class IngestChunkItem(BaseModel):
+    page_number: int
+    chunk_index: int
+    content_text: str
+    extraction_method: str = "pymupdf"
+
+
+class IngestChunksBatchRequest(BaseModel):
+    source_type: str = Field(..., pattern="^(textbook|question_paper)$")
+    document_id: int
+    finalize_ready: bool = False
+    chunks: list[IngestChunkItem] = []

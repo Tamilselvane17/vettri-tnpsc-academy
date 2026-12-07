@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   Bookmark,
   CheckCircle2,
@@ -11,6 +12,7 @@ import {
 import { apiRequest } from "../api/client";
 import { AppLayout } from "../components/Layout";
 import { useLang } from "../context/LanguageContext";
+import type { Textbook } from "../types";
 
 interface PracticeQuestion {
   id: number;
@@ -45,8 +47,13 @@ interface PracticeResult {
 
 export const DailyPracticePage: React.FC = () => {
   const { t } = useLang();
+  const [searchParams] = useSearchParams();
   const [mode, setMode] = useState("daily_10");
   const [standardClass, setStandardClass] = useState<string>("all");
+  const [textbooks, setTextbooks] = useState<Textbook[]>([]);
+  const [selectedChapterId, setSelectedChapterId] = useState<string>(
+    searchParams.get("chapter_id") || ""
+  );
   const [sessionId, setSessionId] = useState<number | null>(null);
   const [questions, setQuestions] = useState<PracticeQuestion[]>([]);
   const [answers, setAnswers] = useState<Record<number, string>>({});
@@ -62,19 +69,24 @@ export const DailyPracticePage: React.FC = () => {
 
   useEffect(() => {
     loadHistory();
+    apiRequest<Textbook[]>("/library/textbooks").then(setTextbooks).catch(() => {});
   }, []);
 
-  const startPractice = async (selectedMode: string) => {
+  const startPractice = async (selectedMode: string, chapterOverride?: number) => {
     setError("");
     setResult(null);
     setLoading(true);
     try {
+      const chId =
+        chapterOverride ??
+        (selectedMode === "chapter" && selectedChapterId ? Number(selectedChapterId) : null);
       const res = await apiRequest<{ session_id: number; questions: PracticeQuestion[] }>(
         "/practice/start",
         {
           method: "POST",
           body: JSON.stringify({
             mode: selectedMode,
+            chapter_id: chId,
             standard_class: standardClass === "all" ? null : Number(standardClass),
           }),
         }
@@ -166,18 +178,42 @@ export const DailyPracticePage: React.FC = () => {
         {/* Mode Selector */}
         {!sessionId && !result && (
           <div className="space-y-5">
-            <div className="bg-white rounded-2xl border border-slate-200 p-4 flex items-center justify-between">
-              <span className="text-sm font-medium text-slate-700">{t("வகுப்பு வடிகட்டி:", "Class Filter:")}</span>
-              <select
-                value={standardClass}
-                onChange={(e) => setStandardClass(e.target.value)}
-                className="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+            <div className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="text-sm font-medium text-slate-700">{t("வகுப்பு & இயல்:", "Class & Chapter:")}</span>
+                <select
+                  value={standardClass}
+                  onChange={(e) => setStandardClass(e.target.value)}
+                  className="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+                >
+                  <option value="all">{t("அனைத்து வகுப்புகள்", "All Classes")}</option>
+                  {[6, 7, 8, 9, 10].map((c) => (
+                    <option key={c} value={c}>{c}-ஆம் வகுப்பு</option>
+                  ))}
+                </select>
+                <select
+                  value={selectedChapterId}
+                  onChange={(e) => setSelectedChapterId(e.target.value)}
+                  className="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white max-w-64"
+                >
+                  <option value="">{t("இயல் வாரியான பயிற்சிக்குத் தேர்...", "Pick chapter for chapter practice...")}</option>
+                  {textbooks.flatMap((b) =>
+                    b.chapters.map((ch) => (
+                      <option key={ch.id} value={ch.id}>
+                        {b.standard_class}th · {ch.chapter_number}. {ch.title_ta}
+                      </option>
+                    ))
+                  )}
+                </select>
+              </div>
+              <button
+                type="button"
+                disabled={!selectedChapterId || loading}
+                onClick={() => startPractice("chapter", Number(selectedChapterId))}
+                className="px-4 py-2 rounded-xl bg-[#0F2342] text-white text-xs sm:text-sm font-semibold disabled:opacity-40 cursor-pointer"
               >
-                <option value="all">{t("அனைத்து வகுப்புகள்", "All Classes")}</option>
-                {[6, 7, 8, 9, 10].map((c) => (
-                  <option key={c} value={c}>{c}-ஆம் வகுப்பு</option>
-                ))}
-              </select>
+                {t("இயல் பயிற்சி தொடங்கு", "Start Chapter Practice")}
+              </button>
             </div>
 
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">

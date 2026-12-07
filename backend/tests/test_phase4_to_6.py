@@ -228,3 +228,55 @@ def test_full_learning_workflow_phases_4_to_6(client):
     admin_ov = client.get("/api/v1/admin/overview", headers=admin_headers)
     assert admin_ov.status_code == 200
     assert admin_ov.json()["published_questions"] >= 2
+
+    # 8. Pre-extracted Ingestion + Book Reader + Chapter Management
+    ingest_res = client.post(
+        "/api/v1/library/ingest-extracted",
+        headers=admin_headers,
+        json={
+            "source_type": "textbook",
+            "title_ta": "6-ஆம் வகுப்பு தமிழ் (சோதனை)",
+            "standard_class": 6,
+            "file_name": "std6_sample.pdf",
+            "file_size_bytes": 1024,
+            "file_hash_sha256": "abc1234567890fedcba0987654321",
+            "total_pages": 2,
+            "chapters": [{"chapter_number": 1, "title_ta": "இன்பத்தமிழ்", "start_page": 1, "end_page": 2}],
+        },
+    )
+    assert ingest_res.status_code == 201
+    book_id = ingest_res.json()["document_id"]
+
+    batch_res = client.post(
+        "/api/v1/library/ingest-chunks-batch",
+        headers=admin_headers,
+        json={
+            "source_type": "textbook",
+            "document_id": book_id,
+            "finalize_ready": True,
+            "chunks": [
+                {"page_number": 1, "chunk_index": 1, "content_text": "தமிழுக்கும் அமுதென்று பேர்."},
+                {"page_number": 2, "chunk_index": 2, "content_text": "யாமறிந்த மொழிகளிலே தமிழ்மொழி போல் இனிதாவது எங்கும் காணோம்."},
+            ],
+        },
+    )
+    assert batch_res.status_code == 200
+    assert batch_res.json()["finalized"] is True
+
+    read_res = client.get(f"/api/v1/library/textbooks/{book_id}/read", headers=student_headers)
+    assert read_res.status_code == 200
+    assert len(read_res.json()["pages"]) == 2
+    assert read_res.json()["chapters"][0]["title_ta"] == "இன்பத்தமிழ்"
+
+    # Dashboard 30-day calendar & Revision Retry
+    dash_res = client.get("/api/v1/dashboard/summary", headers=student_headers)
+    assert dash_res.status_code == 200
+    assert len(dash_res.json()["calendar_30d"]) == 30
+
+    retry_res = client.post(
+        f"/api/v1/revision/items/{rev_id}/retry",
+        headers=student_headers,
+        json={"selected_answer": "C"},
+    )
+    assert retry_res.status_code == 200
+    assert retry_res.json()["is_correct"] is True

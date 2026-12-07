@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { BookOpen, Eye, FileText, Search, X } from "lucide-react";
 import { apiRequest, fetchAuthorizedPdfBlobUrl } from "../api/client";
 import { AppLayout } from "../components/Layout";
@@ -10,6 +11,7 @@ export const DigitalLibraryPage: React.FC = () => {
   const [textbooks, setTextbooks] = useState<Textbook[]>([]);
   const [papers, setPapers] = useState<QuestionPaper[]>([]);
   const [selectedClass, setSelectedClass] = useState<number | "all">("all");
+  const [selectedChapter, setSelectedChapter] = useState<string>("all");
   const [selectedYear, setSelectedYear] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [searchHits, setSearchHits] = useState<ChunkSearchHit[] | null>(null);
@@ -44,6 +46,7 @@ export const DigitalLibraryPage: React.FC = () => {
     try {
       const params = new URLSearchParams({ q: searchQuery.trim() });
       if (selectedClass !== "all") params.set("standard_class", String(selectedClass));
+      if (selectedChapter !== "all") params.set("chapter_id", selectedChapter);
       if (selectedYear !== "all") params.set("exam_year", selectedYear);
       const res = await apiRequest<{ hits: ChunkSearchHit[] }>(`/library/search?${params.toString()}`);
       setSearchHits(res.hits);
@@ -114,7 +117,10 @@ export const DigitalLibraryPage: React.FC = () => {
 
           <select
             value={selectedClass}
-            onChange={(e) => setSelectedClass(e.target.value === "all" ? "all" : Number(e.target.value))}
+            onChange={(e) => {
+              setSelectedClass(e.target.value === "all" ? "all" : Number(e.target.value));
+              setSelectedChapter("all");
+            }}
             className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
           >
             <option value="all">{t("அனைத்து வகுப்புகள் (6–10)", "All Classes (6–10)")}</option>
@@ -123,6 +129,21 @@ export const DigitalLibraryPage: React.FC = () => {
                 {t(`${cls}-ஆம் வகுப்பு தமிழ்`, `Class ${cls} Tamil`)}
               </option>
             ))}
+          </select>
+
+          <select
+            value={selectedChapter}
+            onChange={(e) => setSelectedChapter(e.target.value)}
+            className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white max-w-52"
+          >
+            <option value="all">{t("அனைத்து இயல்கள்", "All Chapters")}</option>
+            {filteredBooks.flatMap((b) =>
+              b.chapters.map((ch) => (
+                <option key={ch.id} value={String(ch.id)}>
+                  {b.standard_class}th · {ch.chapter_number}. {ch.title_ta}
+                </option>
+              ))
+            )}
           </select>
 
           <select
@@ -235,13 +256,22 @@ export const DigitalLibraryPage: React.FC = () => {
                       </div>
                     )}
                   </div>
-                  <button
-                    onClick={() => openPdfPreview(`/library/textbooks/${book.id}/preview`, book.title_ta)}
-                    className="mt-4 w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-[#0F2342] text-sm font-semibold transition-colors cursor-pointer"
-                  >
-                    <Eye className="w-4 h-4" />
-                    {t("பாடநூல் பார்வை", "Preview Book")}
-                  </button>
+                  <div className="mt-4 grid grid-cols-2 gap-2">
+                    <Link
+                      to={`/library/read/textbook/${book.id}`}
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#0F2342] hover:bg-[#16325C] text-white text-xs sm:text-sm font-semibold transition-colors"
+                    >
+                      <BookOpen className="w-4 h-4" />
+                      {t("நூலைப் படி", "Read Book")}
+                    </Link>
+                    <button
+                      onClick={() => openPdfPreview(`/library/textbooks/${book.id}/preview`, book.title_ta)}
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-[#0F2342] text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+                    >
+                      <Eye className="w-4 h-4" />
+                      {t("PDF பார்வை", "PDF")}
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -275,13 +305,22 @@ export const DigitalLibraryPage: React.FC = () => {
                       <span>{paper.title_ta}</span>
                     </h3>
                   </div>
-                  <button
-                    onClick={() => openPdfPreview(`/library/question-papers/${paper.id}/preview`, paper.title_ta)}
-                    className="mt-4 w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-[#0F2342] text-sm font-semibold transition-colors cursor-pointer"
-                  >
-                    <Eye className="w-4 h-4" />
-                    {t("வினாத்தாள் பார்வை", "Preview Paper")}
-                  </button>
+                  <div className="mt-4 grid grid-cols-2 gap-2">
+                    <Link
+                      to={`/library/read/question_paper/${paper.id}`}
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#0F2342] hover:bg-[#16325C] text-white text-xs sm:text-sm font-semibold transition-colors"
+                    >
+                      <BookOpen className="w-4 h-4" />
+                      {t("வினாத்தாள் படி", "Read Paper")}
+                    </Link>
+                    <button
+                      onClick={() => openPdfPreview(`/library/question-papers/${paper.id}/preview`, paper.title_ta)}
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-[#0F2342] text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+                    >
+                      <Eye className="w-4 h-4" />
+                      {t("PDF பார்வை", "PDF")}
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>

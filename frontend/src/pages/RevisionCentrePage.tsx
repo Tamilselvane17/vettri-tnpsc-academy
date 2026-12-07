@@ -19,6 +19,7 @@ interface RevisionItem {
   question_text_ta: string;
   correct_answer: string;
   explanation_ta: string;
+  options: Array<{ option_label: string; option_text_ta: string }>;
   source_reason: string;
   wrong_count: number;
   repetition_stage: number;
@@ -31,6 +32,7 @@ export const RevisionCentrePage: React.FC = () => {
   const [tab, setTab] = useState<"spaced" | "bookmarks" | "flashcards">("spaced");
   const [bookmarks, setBookmarks] = useState<BookmarkItem[]>([]);
   const [revisions, setRevisions] = useState<RevisionItem[]>([]);
+  const [retryFeedback, setRetryFeedback] = useState<Record<number, { is_correct: boolean; explanation_ta: string }>>({});
   const [cardIndex, setCardIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
 
@@ -52,6 +54,18 @@ export const RevisionCentrePage: React.FC = () => {
       method: "POST",
       body: JSON.stringify({ remembered }),
     });
+    await loadData();
+  };
+
+  const handleRetryOption = async (id: number, selectedAnswer: string) => {
+    const res = await apiRequest<{ is_correct: boolean; explanation_ta: string }>(
+      `/revision/items/${id}/retry`,
+      {
+        method: "POST",
+        body: JSON.stringify({ selected_answer: selectedAnswer }),
+      }
+    );
+    setRetryFeedback((prev) => ({ ...prev, [id]: res }));
     await loadData();
   };
 
@@ -135,6 +149,33 @@ export const RevisionCentrePage: React.FC = () => {
                     )}
                   </div>
                   <p className="font-bold text-[#0F2342] tamil-leading">{item.question_text_ta}</p>
+                  {item.options && item.options.length > 0 && (
+                    <div className="grid sm:grid-cols-2 gap-2">
+                      {item.options.map((opt) => (
+                        <button
+                          key={opt.option_label}
+                          onClick={() => handleRetryOption(item.id, opt.option_label)}
+                          className="p-2.5 rounded-xl border border-slate-200 hover:border-teal-600 text-left text-xs text-slate-800 cursor-pointer"
+                        >
+                          <strong>{opt.option_label}.</strong> {opt.option_text_ta}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {retryFeedback[item.id] && (
+                    <div
+                      className={`p-3 rounded-xl text-xs font-medium ${
+                        retryFeedback[item.id].is_correct
+                          ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                          : "bg-rose-50 text-rose-800 border border-rose-200"
+                      }`}
+                    >
+                      {retryFeedback[item.id].is_correct
+                        ? t("சரி! மீண்டும் முயற்சியில் வெற்றி.", "Correct!")
+                        : t(`தவறு! சரியான பதில்: ${item.correct_answer}`, `Incorrect! Correct: ${item.correct_answer}`)}{" "}
+                      — {retryFeedback[item.id].explanation_ta}
+                    </div>
+                  )}
                   <p className="text-xs text-emerald-700 font-semibold">
                     {t("சரியான பதில்:", "Correct:")} {item.correct_answer}
                   </p>

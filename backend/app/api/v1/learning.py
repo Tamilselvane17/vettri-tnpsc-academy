@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.api.deps import get_current_user
 from app.db.base import utc_now
 from app.db.session import get_db
+from app.models.assessment import StudentAnswer
 from app.models.enums import RevisionSourceReason, StudyTaskType
 from app.models.learning import (
     Achievement,
@@ -18,6 +19,7 @@ from app.models.learning import (
     RevisionItem,
     StudyPlan,
 )
+from app.models.library import Textbook, TextbookChapter
 from app.models.question import Question
 from app.models.user import StudentProfile, User
 from app.services.progress_service import _week_start, record_learning_activity
@@ -232,6 +234,109 @@ def review_spaced_repetition_item(
         "next_review_date": item.next_review_date,
         "is_mastered": item.is_mastered,
     }
+
+
+class RetryWrongRequest(BaseModel):
+    selected_answer: str
+
+
+@router.post("/revision/items/{item_id}/retry")
+def retry_revision_question(
+    item_id: int,
+    payload: RetryWrongRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    item = db.get(RevisionItem, item_id)
+    if not item or item.user_id != current_user.id or not item.question_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="திருப்புதல் வினா கிடைக்கவில்லை.")
+    q = db.get(Question, item.question_id)
+    if not q:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="வினா கிடைக்கவில்லை.")
+
+    selected = payload.selected_answer.strip()
+    is_correct = selected.lower() == q.correct_answer.strip().lower()
+    db.add(
+        StudentAnswer(
+            user_id=current_user.id,
+            question_id=q.id,
+            selected_answer=selected,
+            is_correct=is_correct,
+            answered_at=utc_now(),
+        )
+    )
+    intervals = [1, 3, 7, 14, 30]
+    if is_correct:
+        item.repetition_stage += 1
+        if item.repetition_stage >= len(intervals):
+            item.is_mastered = True
+            item.next_review_date = date.today() + timedelta(days=30)
+        else:
+            item.next_review_date = date.today() + timedelta(days=intervals[item.repetition_stage])
+        record_learning_activity(
+            db=db,
+            user_id=current_user.id,
+            questions_attempted=1,
+            correct_answers=1,
+            points_earned=5,
+        )
+    else:
+        item.repetition_stage = 0
+        item.wrong_count += 1
+        item.is_mastered = False
+        item.next_review_date = date.today() + timedelta(days=1)
+        record_learning_activity(
+            db=db,
+            user_id=current_user.id,
+            questions_attempted=1,
+            correct_answers=0,
+            points_earned=1,
+        )
+    item.last_reviewed_at = utc_now()
+    db.commit()
+    return {
+        "is_correct": is_correct,
+        "correct_answer": q.correct_answer,
+        "explanation_ta": q.explanation_ta,
+        "repetition_stage": item.repetition_stage,
+        "is_mastered": item.is_mastered,
+    }
+
+
+@router.get("/planner/chapters-progress")
+def get_chapters_progress(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    rows = db.execute(
+        select(TextbookChapter, Textbook)
+        .join(Textbook, Textbook.id == TextbookChapter.textbook_id)
+        .where(Textbook.is_active.is_(True), Textbook.is_authorized.is_(True))
+        .order_by(Textbook.standard_class, TextbookChapter.chapter_number)
+    ).all()
+    completed_chapter_ids = set(
+        db.scalars(
+            select(StudyPlan.chapter_id).where(
+                StudyPlan.user_id == current_user.id,
+                StudyPlan.is_completed.is_(True),
+                StudyPlan.chapter_id.is_not(None),
+            )
+        )
+    )
+    return [
+        {
+            "chapter_id": ch.id,
+            "textbook_id": book.id,
+            "standard_class": book.standard_class,
+            "textbook_title_ta": book.title_ta,
+            "chapter_number": ch.chapter_number,
+            "title_ta": ch.title_ta,
+            "start_page": ch.start_page,
+            "end_page": ch.end_page,
+            "is_completed": ch.id in completed_chapter_ids,
+        }
+        for ch, book in rows
+    ]
 
 
 # ---------------- STUDY PLANNER ---------------- #

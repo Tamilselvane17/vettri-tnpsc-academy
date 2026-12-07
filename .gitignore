@@ -22,5 +22,8 @@ storage/question_papers/*
 storage/backups/*
 !storage/backups/.gitkeep
 *.db
+*.db-shm
+*.db-wal
 *.sqlite
 *.sqlite3
+frontend/tsconfig.tsbuildinfo

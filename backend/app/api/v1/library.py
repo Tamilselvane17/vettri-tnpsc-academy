@@ -4,7 +4,7 @@ import uuid
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, UploadFile, status
 from fastapi.responses import FileResponse
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.api.deps import get_current_admin, get_current_user
@@ -14,15 +14,25 @@ from app.models.enums import DocumentSourceType, ProcessingStatus, UserRole
 from app.models.library import DocumentChunk, Embedding, QuestionPaper, Textbook, TextbookChapter
 from app.models.user import User
 from app.schemas.library import (
+    BookReaderPageOut,
+    BookReaderResponse,
     ChapterCreate,
     ChapterOut,
+    ChapterUpdate,
     ChunkSearchHit,
+    IngestChunksBatchRequest,
+    IngestDocumentRequest,
     QuestionPaperOut,
     SearchResponse,
     TextbookOut,
 )
-from app.services.embedding_service import cosine_similarity, generate_query_embedding
+from app.services.embedding_service import (
+    cosine_similarity,
+    generate_query_embedding,
+    store_chunk_embeddings,
+)
 from app.services.pdf_processor import (
+    _resolve_chapter_for_page,
     compute_sha256,
     process_question_paper_document,
     process_textbook_document,
@@ -442,3 +452,282 @@ def search_library_chunks(
     scored_hits.sort(key=lambda item: item.score, reverse=True)
     top_hits = scored_hits[:limit]
     return SearchResponse(query=q, total_hits=len(scored_hits), hits=top_hits)
+
+
+@router.patch("/chapters/{chapter_id}", response_model=ChapterOut)
+def update_chapter(
+    chapter_id: int,
+    payload: ChapterUpdate,
+    _admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    chapter = db.get(TextbookChapter, chapter_id)
+    if not chapter:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="இயல் கிடைக்கவில்லை.")
+    if payload.chapter_number is not None:
+        chapter.chapter_number = payload.chapter_number
+    if payload.title_ta is not None:
+        chapter.title_ta = payload.title_ta.strip()
+    if payload.title_en is not None:
+        chapter.title_en = payload.title_en.strip()
+    if payload.unit_name is not None:
+        chapter.unit_name = payload.unit_name.strip()
+    if payload.start_page is not None:
+        chapter.start_page = payload.start_page
+    if payload.end_page is not None:
+        chapter.end_page = max(chapter.start_page, payload.end_page)
+    if payload.summary_ta is not None:
+        chapter.summary_ta = payload.summary_ta
+    db.commit()
+    db.refresh(chapter)
+    return ChapterOut.model_validate(chapter)
+
+
+@router.delete("/chapters/{chapter_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_chapter(
+    chapter_id: int,
+    _admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    chapter = db.get(TextbookChapter, chapter_id)
+    if not chapter:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="இயல் கிடைக்கவில்லை.")
+    db.delete(chapter)
+    db.commit()
+
+
+def _aggregate_chunks_by_page(
+    chunks: list[DocumentChunk],
+    chapters_by_id: dict[int, TextbookChapter],
+) -> list[BookReaderPageOut]:
+    grouped: dict[int, list[DocumentChunk]] = {}
+    for ch in chunks:
+        grouped.setdefault(ch.page_number, []).append(ch)
+    pages: list[BookReaderPageOut] = []
+    for page_num in sorted(grouped.keys()):
+        items = sorted(grouped[page_num], key=lambda item: item.chunk_index)
+        first = items[0]
+        chap = chapters_by_id.get(first.chapter_id) if first.chapter_id else None
+        pages.append(
+            BookReaderPageOut(
+                page_number=page_num,
+                chapter_id=first.chapter_id,
+                chapter_title_ta=chap.title_ta if chap else None,
+                content_text="\n\n".join(item.content_text for item in items),
+                extraction_method=first.extraction_method,
+            )
+        )
+    return pages
+
+
+@router.get("/textbooks/{textbook_id}/read", response_model=BookReaderResponse)
+def read_textbook_content(
+    textbook_id: int,
+    chapter_id: Optional[int] = Query(default=None),
+    page_from: Optional[int] = Query(default=None, ge=1),
+    page_to: Optional[int] = Query(default=None, ge=1),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    book = db.scalar(select(Textbook).options(joinedload(Textbook.chapters)).where(Textbook.id == textbook_id))
+    if not book:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="பாடநூல் கிடைக்கவில்லை.")
+    if current_user.role != UserRole.ADMIN.value and not (book.is_active and book.is_authorized):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="அனுமதி இல்லை.")
+
+    stmt = (
+        select(DocumentChunk)
+        .where(DocumentChunk.textbook_id == textbook_id)
+        .order_by(DocumentChunk.page_number.asc(), DocumentChunk.chunk_index.asc())
+    )
+    if chapter_id is not None:
+        stmt = stmt.where(DocumentChunk.chapter_id == chapter_id)
+    if page_from is not None:
+        stmt = stmt.where(DocumentChunk.page_number >= page_from)
+    if page_to is not None:
+        stmt = stmt.where(DocumentChunk.page_number <= page_to)
+
+    chunks = list(db.scalars(stmt))
+    chapters_by_id = {ch.id: ch for ch in book.chapters}
+    pages = _aggregate_chunks_by_page(chunks, chapters_by_id)
+
+    return BookReaderResponse(
+        source_type=DocumentSourceType.TEXTBOOK.value,
+        document_id=book.id,
+        title_ta=book.title_ta,
+        title_en=book.title_en,
+        standard_class=book.standard_class,
+        total_pages=book.total_pages,
+        chapters=[ChapterOut.model_validate(ch) for ch in book.chapters],
+        pages=pages,
+    )
+
+
+@router.get("/question-papers/{paper_id}/read", response_model=BookReaderResponse)
+def read_question_paper_content(
+    paper_id: int,
+    page_from: Optional[int] = Query(default=None, ge=1),
+    page_to: Optional[int] = Query(default=None, ge=1),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    paper = db.get(QuestionPaper, paper_id)
+    if not paper:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="வினாத்தாள் கிடைக்கவில்லை.")
+    if current_user.role != UserRole.ADMIN.value and not (paper.is_active and paper.is_authorized):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="அனுமதி இல்லை.")
+
+    stmt = (
+        select(DocumentChunk)
+        .where(DocumentChunk.question_paper_id == paper_id)
+        .order_by(DocumentChunk.page_number.asc(), DocumentChunk.chunk_index.asc())
+    )
+    if page_from is not None:
+        stmt = stmt.where(DocumentChunk.page_number >= page_from)
+    if page_to is not None:
+        stmt = stmt.where(DocumentChunk.page_number <= page_to)
+
+    chunks = list(db.scalars(stmt))
+    pages = _aggregate_chunks_by_page(chunks, {})
+
+    return BookReaderResponse(
+        source_type=DocumentSourceType.QUESTION_PAPER.value,
+        document_id=paper.id,
+        title_ta=paper.title_ta,
+        title_en=paper.title_en,
+        exam_name=paper.exam_name,
+        exam_year=paper.exam_year,
+        total_pages=paper.total_pages,
+        chapters=[],
+        pages=pages,
+    )
+
+
+@router.post("/ingest-extracted", status_code=status.HTTP_201_CREATED)
+def ingest_extracted_document(
+    payload: IngestDocumentRequest,
+    admin_user: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """Idempotently register a pre-extracted textbook or question paper for batched chunk ingestion."""
+    if payload.source_type == DocumentSourceType.TEXTBOOK.value:
+        existing = db.scalar(select(Textbook).where(Textbook.file_hash_sha256 == payload.file_hash_sha256))
+        if existing:
+            doc_id = existing.id
+            existing.title_ta = payload.title_ta.strip()
+            existing.total_pages = payload.total_pages
+            existing.processing_status = ProcessingStatus.CHUNKING.value
+            db.execute(delete(DocumentChunk).where(DocumentChunk.textbook_id == existing.id))
+            db.flush()
+            book = existing
+        else:
+            book = Textbook(
+                title_ta=payload.title_ta.strip(),
+                title_en=payload.title_en,
+                standard_class=payload.standard_class or 6,
+                subject="Tamil",
+                term=payload.term,
+                academic_year=payload.academic_year,
+                file_name=payload.file_name,
+                file_path=f"cloud_indexed/{payload.file_name}",
+                file_size_bytes=payload.file_size_bytes,
+                file_hash_sha256=payload.file_hash_sha256,
+                total_pages=payload.total_pages,
+                processing_status=ProcessingStatus.CHUNKING.value,
+                is_authorized=True,
+                is_active=True,
+                uploaded_by=admin_user.id,
+            )
+            db.add(book)
+            db.flush()
+            doc_id = book.id
+
+        if payload.chapters and not db.scalar(select(func.count(TextbookChapter.id)).where(TextbookChapter.textbook_id == doc_id)):
+            for ch in payload.chapters:
+                db.add(
+                    TextbookChapter(
+                        textbook_id=doc_id,
+                        chapter_number=ch.chapter_number,
+                        title_ta=ch.title_ta[:250],
+                        start_page=ch.start_page,
+                        end_page=max(ch.start_page, ch.end_page),
+                    )
+                )
+        db.commit()
+        return {"source_type": "textbook", "document_id": doc_id}
+
+    existing_paper = db.scalar(select(QuestionPaper).where(QuestionPaper.file_hash_sha256 == payload.file_hash_sha256))
+    if existing_paper:
+        existing_paper.title_ta = payload.title_ta.strip()
+        existing_paper.total_pages = payload.total_pages
+        existing_paper.processing_status = ProcessingStatus.CHUNKING.value
+        db.execute(delete(DocumentChunk).where(DocumentChunk.question_paper_id == existing_paper.id))
+        db.commit()
+        return {"source_type": "question_paper", "document_id": existing_paper.id}
+
+    paper = QuestionPaper(
+        title_ta=payload.title_ta.strip(),
+        title_en=payload.title_en,
+        exam_name=(payload.exam_name or "TNPSC Group IV").strip(),
+        exam_year=payload.exam_year or 2024,
+        file_name=payload.file_name,
+        file_path=f"cloud_indexed/{payload.file_name}",
+        file_size_bytes=payload.file_size_bytes,
+        file_hash_sha256=payload.file_hash_sha256,
+        total_pages=payload.total_pages,
+        processing_status=ProcessingStatus.CHUNKING.value,
+        is_authorized=True,
+        is_active=True,
+        uploaded_by=admin_user.id,
+    )
+    db.add(paper)
+    db.commit()
+    db.refresh(paper)
+    return {"source_type": "question_paper", "document_id": paper.id}
+
+
+@router.post("/ingest-chunks-batch")
+def ingest_chunks_batch(
+    payload: IngestChunksBatchRequest,
+    _admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    is_book = payload.source_type == DocumentSourceType.TEXTBOOK.value
+    chapters: list[TextbookChapter] = []
+    doc = db.get(Textbook if is_book else QuestionPaper, payload.document_id)
+    if not doc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="ஆவணம் கிடைக்கவில்லை.")
+
+    if is_book:
+        chapters = list(
+            db.scalars(
+                select(TextbookChapter)
+                .where(TextbookChapter.textbook_id == payload.document_id)
+                .order_by(TextbookChapter.chapter_number)
+            )
+        )
+
+    created_chunks: list[DocumentChunk] = []
+    for item in payload.chunks:
+        chapter_id = _resolve_chapter_for_page(chapters, item.page_number) if is_book else None
+        chunk = DocumentChunk(
+            source_type=payload.source_type,
+            textbook_id=payload.document_id if is_book else None,
+            chapter_id=chapter_id,
+            question_paper_id=None if is_book else payload.document_id,
+            page_number=item.page_number,
+            chunk_index=item.chunk_index,
+            content_text=item.content_text,
+            token_count=max(1, len(item.content_text.split())),
+            extraction_method=item.extraction_method,
+        )
+        db.add(chunk)
+        created_chunks.append(chunk)
+
+    db.flush()
+    store_chunk_embeddings(db, created_chunks)
+
+    if payload.finalize_ready:
+        doc.processing_status = ProcessingStatus.READY.value
+    db.commit()
+    return {"ingested": len(created_chunks), "finalized": payload.finalize_ready}
