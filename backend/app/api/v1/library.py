@@ -709,6 +709,9 @@ def ingest_chunks_batch(
 
     created_chunks: list[DocumentChunk] = []
     for item in payload.chunks:
+        clean_text = item.content_text.replace("\x00", "").encode("utf-8", "ignore").decode("utf-8")
+        if not clean_text.strip():
+            continue
         chapter_id = _resolve_chapter_for_page(chapters, item.page_number) if is_book else None
         chunk = DocumentChunk(
             source_type=payload.source_type,
@@ -717,8 +720,8 @@ def ingest_chunks_batch(
             question_paper_id=None if is_book else payload.document_id,
             page_number=item.page_number,
             chunk_index=item.chunk_index,
-            content_text=item.content_text,
-            token_count=max(1, len(item.content_text.split())),
+            content_text=clean_text,
+            token_count=max(1, len(clean_text.split())),
             extraction_method=item.extraction_method,
         )
         db.add(chunk)

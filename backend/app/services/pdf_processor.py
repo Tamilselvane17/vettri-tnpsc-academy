@@ -15,10 +15,26 @@ from app.models.enums import DocumentSourceType, ExtractionMethod, ProcessingSta
 from app.models.library import DocumentChunk, QuestionPaper, Textbook, TextbookChapter
 from app.services.embedding_service import store_chunk_embeddings
 
+TAMIL_WORD_NUMBERS = {
+    "ஒன்று": 1,
+    "இரண்டு": 2,
+    "மூன்று": 3,
+    "நான்கு": 4,
+    "ஐந்து": 5,
+    "ஆறு": 6,
+    "ஏழு": 7,
+    "எட்டு": 8,
+    "ஒன்பது": 9,
+    "பத்து": 10,
+}
+
 CHAPTER_PATTERNS = [
     re.compile(r"(?:இயல்|அலகு|பாடம்)\s*[-–:\.]?\s*(\d+)\s*[-–:\.]?\s*([^\n]{2,120})"),
     re.compile(r"(?:Unit|Chapter|Lesson)\s*[-–:\.]?\s*(\d+)\s*[-–:\.]?\s*([^\n]{2,120})", re.IGNORECASE),
 ]
+TAMIL_WORD_CHAPTER_PATTERN = re.compile(
+    r"(?:இயல்|அலகு)\s*[-–:\s]+(ஒன்று|இரண்டு|மூன்று|நான்கு|ஐந்து|ஆறு|ஏழு|எட்டு|ஒன்பது|பத்து)\s*([^\n]{0,120})"
+)
 
 
 @dataclass
@@ -55,15 +71,19 @@ def _ocr_page_image(page: pymupdf.Page) -> str:
         return ""
 
 
+def _sanitize_text(text: str) -> str:
+    return text.replace("\x00", "").encode("utf-8", "ignore").decode("utf-8")
+
+
 def extract_pdf_pages(file_path: Path, min_chars_for_text: int = 30) -> tuple[int, list[ExtractedPage]]:
     pages: list[ExtractedPage] = []
     with pymupdf.open(file_path) as doc:
         total_pages = len(doc)
         for index, page in enumerate(doc, start=1):
-            text = (page.get_text("text") or "").strip()
+            text = _sanitize_text((page.get_text("text") or "").strip())
             method = ExtractionMethod.PYMUPDF.value
             if len(text) < min_chars_for_text:
-                ocr_text = _ocr_page_image(page)
+                ocr_text = _sanitize_text(_ocr_page_image(page))
                 if len(ocr_text) > len(text):
                     text = ocr_text
                     method = ExtractionMethod.OCR.value
@@ -77,7 +97,8 @@ def detect_chapter_boundaries(pages: list[ExtractedPage]) -> list[dict]:
     seen_numbers: set[int] = set()
 
     for page in pages:
-        snippet = page.text[:800]
+        snippet = page.text[:1000]
+        matched_this_page = False
         for pattern in CHAPTER_PATTERNS:
             match = pattern.search(snippet)
             if match:
@@ -92,7 +113,25 @@ def detect_chapter_boundaries(pages: list[ExtractedPage]) -> list[dict]:
                             "start_page": page.page_number,
                         }
                     )
+                    matched_this_page = True
                     break
+
+        if not matched_this_page:
+            word_match = TAMIL_WORD_CHAPTER_PATTERN.search(snippet)
+            if word_match:
+                chapter_num = TAMIL_WORD_NUMBERS[word_match.group(1)]
+                raw_title = re.sub(r"\s+", " ", word_match.group(2)).strip(" .:-–")
+                if not raw_title:
+                    raw_title = f"இயல் {word_match.group(1)}"
+                if chapter_num not in seen_numbers:
+                    seen_numbers.add(chapter_num)
+                    detected.append(
+                        {
+                            "chapter_number": chapter_num,
+                            "title_ta": raw_title[:250],
+                            "start_page": page.page_number,
+                        }
+                    )
 
     detected.sort(key=lambda item: (item["start_page"], item["chapter_number"]))
     total_pages = pages[-1].page_number if pages else 1

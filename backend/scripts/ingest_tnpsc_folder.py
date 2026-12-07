@@ -80,6 +80,7 @@ def main() -> int:
 
     with httpx.Client(timeout=120.0) as client:
         headers = {}
+        ready_files: set[str] = set()
         if not args.dry_run:
             login_res = client.post(f"{base}/auth/login", json={"email": args.email, "password": args.password})
             if login_res.status_code != 200:
@@ -87,9 +88,18 @@ def main() -> int:
                 return 1
             token = login_res.json()["access_token"]
             headers = {"Authorization": f"Bearer {token}"}
+            for b in client.get(f"{base}/library/textbooks", headers=headers).json():
+                if b["processing_status"] == "ready":
+                    ready_files.add(b["file_name"])
+            for p in client.get(f"{base}/library/question-papers", headers=headers).json():
+                if p["processing_status"] == "ready":
+                    ready_files.add(p["file_name"])
 
         pdf_files = sorted(folder.glob("*.pdf"))
         for pdf_path in pdf_files:
+            if pdf_path.name in ready_files:
+                print(f"[ALREADY READY] {pdf_path.name}", flush=True)
+                continue
             meta = classify_pdf(pdf_path.name)
             if meta is None:
                 print(f"[SKIP DUPLICATE] {pdf_path.name}")
@@ -105,12 +115,15 @@ def main() -> int:
             chunk_idx = 0
             for page in pages:
                 for piece in split_text_into_chunks(page.text):
+                    clean_piece = piece.replace("\x00", "").encode("utf-8", "ignore").decode("utf-8").strip()
+                    if not clean_piece:
+                        continue
                     chunk_idx += 1
                     all_chunks.append(
                         {
                             "page_number": page.page_number,
                             "chunk_index": chunk_idx,
-                            "content_text": piece,
+                            "content_text": clean_piece,
                             "extraction_method": page.extraction_method,
                         }
                     )
