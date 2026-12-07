@@ -1,9 +1,10 @@
 from functools import lru_cache
+import json
 from pathlib import Path
-from typing import List
+from typing import Annotated, List
 
 from pydantic import field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 
@@ -27,7 +28,7 @@ class Settings(BaseSettings):
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
     PASSWORD_RESET_EXPIRE_MINUTES: int = 30
 
-    CORS_ORIGINS: List[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
+    CORS_ORIGINS: Annotated[List[str], NoDecode] = ["http://localhost:5173", "http://127.0.0.1:5173"]
 
     DATABASE_URL: str = ""
 
@@ -38,7 +39,7 @@ class Settings(BaseSettings):
     STORAGE_ROOT: str = str(BASE_DIR.parent / "storage")
     FRONTEND_DIST_DIR: str = str(BASE_DIR.parent / "frontend" / "dist")
     MAX_UPLOAD_SIZE_MB: int = 50
-    ALLOWED_UPLOAD_EXTENSIONS: List[str] = [".pdf"]
+    ALLOWED_UPLOAD_EXTENSIONS: Annotated[List[str], NoDecode] = [".pdf"]
 
     RATE_LIMIT_DEFAULT: str = "120/minute"
     RATE_LIMIT_AUTH: str = "20/minute"
@@ -47,14 +48,20 @@ class Settings(BaseSettings):
     @classmethod
     def parse_cors_origins(cls, value):
         if isinstance(value, str):
-            return [item.strip() for item in value.split(",") if item.strip()]
+            raw = value.strip()
+            if raw.startswith("["):
+                return [str(item).strip().rstrip("/") for item in json.loads(raw) if str(item).strip()]
+            return [item.strip().rstrip("/") for item in raw.split(",") if item.strip()]
         return value
 
     @field_validator("ALLOWED_UPLOAD_EXTENSIONS", mode="before")
     @classmethod
     def parse_extensions(cls, value):
         if isinstance(value, str):
-            return [item.strip().lower() for item in value.split(",") if item.strip()]
+            raw = value.strip()
+            if raw.startswith("["):
+                return [str(item).strip().lower() for item in json.loads(raw) if str(item).strip()]
+            return [item.strip().lower() for item in raw.split(",") if item.strip()]
         return value
 
     @property
