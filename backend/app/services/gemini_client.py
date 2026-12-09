@@ -9,6 +9,7 @@ from app.core.config import get_settings
 
 _MODEL_LOCK = Lock()
 _RESOLVED_MODEL: Optional[str] = None
+_NO_THINKING_CONFIG_MODELS: set[str] = set()
 
 
 @lru_cache(maxsize=4)
@@ -28,7 +29,14 @@ def _candidate_models(preferred: str) -> list[str]:
     return models
 
 
-def _with_fast_thinking(config: Optional[types.GenerateContentConfig]) -> types.GenerateContentConfig:
+def _with_fast_thinking(
+    candidate: str,
+    config: Optional[types.GenerateContentConfig],
+) -> Optional[types.GenerateContentConfig]:
+    with _MODEL_LOCK:
+        skip_thinking = candidate in _NO_THINKING_CONFIG_MODELS or "lite" in candidate.lower()
+    if skip_thinking:
+        return config
     if config is None:
         return types.GenerateContentConfig(
             thinking_config=types.ThinkingConfig(thinking_budget=0),
@@ -53,10 +61,10 @@ def generate_content_fast(
         )
 
     client = get_genai_client(api_key)
-    fast_config = _with_fast_thinking(config)
     last_exc: Exception | None = None
 
     for candidate in _candidate_models(settings.GEMINI_MODEL):
+        fast_config = _with_fast_thinking(candidate, config)
         try:
             response = client.models.generate_content(
                 model=candidate,
@@ -69,7 +77,9 @@ def generate_content_fast(
             return candidate, response
         except Exception as exc:
             err_msg = str(exc)
-            if "thinking" in err_msg.lower() and config is not None:
+            if fast_config is not config and ("400" in err_msg or "INVALID_ARGUMENT" in err_msg or "thinking" in err_msg.lower()):
+                with _MODEL_LOCK:
+                    _NO_THINKING_CONFIG_MODELS.add(candidate)
                 try:
                     response = client.models.generate_content(
                         model=candidate,
