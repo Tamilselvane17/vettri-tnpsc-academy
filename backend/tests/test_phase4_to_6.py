@@ -268,6 +268,16 @@ def test_full_learning_workflow_phases_4_to_6(client):
     assert len(read_res.json()["pages"]) == 2
     assert read_res.json()["chapters"][0]["title_ta"] == "இன்பத்தமிழ்"
 
+    books_list = client.get("/api/v1/library/textbooks", headers=student_headers)
+    assert books_list.status_code == 200
+    cloud_book = next(b for b in books_list.json() if b["id"] == book_id)
+    assert cloud_book["has_pdf_file"] is False
+    assert cloud_book["chunk_count"] == 2
+
+    search_res = client.get("/api/v1/library/search?q=அமுதென்று", headers=student_headers)
+    assert search_res.status_code == 200
+    assert search_res.json()["total_hits"] >= 1
+
     # Dashboard 30-day calendar & Revision Retry
     dash_res = client.get("/api/v1/dashboard/summary", headers=student_headers)
     assert dash_res.status_code == 200

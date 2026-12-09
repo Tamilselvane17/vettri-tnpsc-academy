@@ -506,13 +506,15 @@ export const AdminDocumentsPage: React.FC = () => {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        onClick={() => openPreview(`/library/textbooks/${book.id}/preview`, book.title_ta)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-                      >
-                        <Eye className="w-3.5 h-3.5" />
-                        {t("பார்வை", "Preview")}
-                      </button>
+                      {book.has_pdf_file && (
+                        <button
+                          onClick={() => openPreview(`/library/textbooks/${book.id}/preview`, book.title_ta)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          {t("பார்வை", "Preview")}
+                        </button>
+                      )}
                       <button
                         onClick={() => setChapterBookId(book.id)}
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
@@ -580,13 +582,15 @@ export const AdminDocumentsPage: React.FC = () => {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        onClick={() => openPreview(`/library/question-papers/${paper.id}/preview`, paper.title_ta)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-                      >
-                        <Eye className="w-3.5 h-3.5" />
-                        {t("பார்வை", "Preview")}
-                      </button>
+                      {paper.has_pdf_file && (
+                        <button
+                          onClick={() => openPreview(`/library/question-papers/${paper.id}/preview`, paper.title_ta)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          {t("பார்வை", "Preview")}
+                        </button>
+                      )}
                       <button
                         onClick={() => handleProcessNow("question-papers", paper.id)}
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-teal-200 text-xs font-semibold text-teal-800 hover:bg-teal-50 cursor-pointer"

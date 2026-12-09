@@ -57,6 +57,7 @@ class TextbookOut(BaseModel):
     updated_at: datetime
     chapters: list[ChapterOut] = []
     chunk_count: int = 0
+    has_pdf_file: bool = False
 
     model_config = {"from_attributes": True}
 
@@ -78,6 +79,7 @@ class QuestionPaperOut(BaseModel):
     created_at: datetime
     updated_at: datetime
     chunk_count: int = 0
+    has_pdf_file: bool = False
 
     model_config = {"from_attributes": True}
 

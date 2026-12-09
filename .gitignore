@@ -21,6 +21,7 @@ storage/question_papers/*
 !storage/question_papers/.gitkeep
 storage/backups/*
 !storage/backups/.gitkeep
+storage/tessdata/
 *.db
 *.db-shm
 *.db-wal

@@ -256,7 +256,7 @@ export const DigitalLibraryPage: React.FC = () => {
                       </div>
                     )}
                   </div>
-                  <div className="mt-4 grid grid-cols-2 gap-2">
+                  <div className={`mt-4 grid gap-2 ${book.has_pdf_file ? "grid-cols-2" : "grid-cols-1"}`}>
                     <Link
                       to={`/library/read/textbook/${book.id}`}
                       className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#0F2342] hover:bg-[#16325C] text-white text-xs sm:text-sm font-semibold transition-colors"
@@ -264,13 +264,15 @@ export const DigitalLibraryPage: React.FC = () => {
                       <BookOpen className="w-4 h-4" />
                       {t("நூலைப் படி", "Read Book")}
                     </Link>
-                    <button
-                      onClick={() => openPdfPreview(`/library/textbooks/${book.id}/preview`, book.title_ta)}
-                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-[#0F2342] text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
-                    >
-                      <Eye className="w-4 h-4" />
-                      {t("PDF பார்வை", "PDF")}
-                    </button>
+                    {book.has_pdf_file && (
+                      <button
+                        onClick={() => openPdfPreview(`/library/textbooks/${book.id}/preview`, book.title_ta)}
+                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-[#0F2342] text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+                      >
+                        <Eye className="w-4 h-4" />
+                        {t("PDF பார்வை", "PDF")}
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}
@@ -305,7 +307,7 @@ export const DigitalLibraryPage: React.FC = () => {
                       <span>{paper.title_ta}</span>
                     </h3>
                   </div>
-                  <div className="mt-4 grid grid-cols-2 gap-2">
+                  <div className={`mt-4 grid gap-2 ${paper.has_pdf_file ? "grid-cols-2" : "grid-cols-1"}`}>
                     <Link
                       to={`/library/read/question_paper/${paper.id}`}
                       className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#0F2342] hover:bg-[#16325C] text-white text-xs sm:text-sm font-semibold transition-colors"
@@ -313,13 +315,15 @@ export const DigitalLibraryPage: React.FC = () => {
                       <BookOpen className="w-4 h-4" />
                       {t("வினாத்தாள் படி", "Read Paper")}
                     </Link>
-                    <button
-                      onClick={() => openPdfPreview(`/library/question-papers/${paper.id}/preview`, paper.title_ta)}
-                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-[#0F2342] text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
-                    >
-                      <Eye className="w-4 h-4" />
-                      {t("PDF பார்வை", "PDF")}
-                    </button>
+                    {paper.has_pdf_file && (
+                      <button
+                        onClick={() => openPdfPreview(`/library/question-papers/${paper.id}/preview`, paper.title_ta)}
+                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-[#0F2342] text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+                      >
+                        <Eye className="w-4 h-4" />
+                        {t("PDF பார்வை", "PDF")}
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}

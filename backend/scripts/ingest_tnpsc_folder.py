@@ -15,6 +15,7 @@ import httpx
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.services.pdf_processor import (  # noqa: E402
+    _tesseract_available,
     compute_sha256,
     detect_chapter_boundaries,
     extract_pdf_pages,
@@ -24,7 +25,7 @@ from app.services.pdf_processor import (  # noqa: E402
 
 def classify_pdf(file_name: str) -> dict | None:
     lower = file_name.lower()
-    if "_11zon" in lower and "class_7" in lower:
+    if "_11zon" in lower and ("class_7" in lower or "10th-std" in lower):
         # Skip duplicate compressed scan when full Unicode edition exists
         return None
 
@@ -44,7 +45,14 @@ def classify_pdf(file_name: str) -> dict | None:
     if not (6 <= std_class <= 10):
         std_class = 6
 
-    term = "Term 1" if "term-1" in lower or "term_1" in lower else ("Term 2" if "term-2" in lower or "term_2" in lower else "Full Book")
+    if "term-1" in lower or "term_1" in lower:
+        term = "Term 1"
+    elif "term-2" in lower or "term_2" in lower:
+        term = "Term 2"
+    elif "term-3" in lower or "term_3" in lower:
+        term = "Term 3"
+    else:
+        term = "Full Book"
     edition = "Old" if lower.startswith("old-") else "2025 Samacheer"
     return {
         "source_type": "textbook",
@@ -68,7 +76,7 @@ def main() -> int:
     parser.add_argument("--api-url", default="http://127.0.0.1:8000/api/v1")
     parser.add_argument("--email", default="admin@tamiltnpsc.academy")
     parser.add_argument("--password", default="Admin@12345")
-    parser.add_argument("--batch-size", type=int, default=20)
+    parser.add_argument("--batch-size", type=int, default=80)
     parser.add_argument("--dry-run", action="store_true", help="Extract and summarize PDFs without uploading")
     args = parser.parse_args()
 
@@ -78,7 +86,7 @@ def main() -> int:
         print(f"Folder not found: {folder}")
         return 1
 
-    with httpx.Client(timeout=120.0) as client:
+    with httpx.Client(timeout=180.0) as client:
         headers = {}
         ready_files: set[str] = set()
         if not args.dry_run:
@@ -107,8 +115,12 @@ def main() -> int:
 
             total_pages, pages = extract_pdf_pages(pdf_path)
             if not _has_usable_tamil_or_text(pages):
-                print(f"[NEEDS TAMIL OCR] {pdf_path.name} ({total_pages} pages - scanned/legacy font)")
-                continue
+                if _tesseract_available():
+                    print(f"[RUNNING TAMIL OCR] {pdf_path.name} ({total_pages} pages)...", flush=True)
+                    total_pages, pages = extract_pdf_pages(pdf_path, ocr_if_no_tamil=True)
+                if not _has_usable_tamil_or_text(pages):
+                    print(f"[NEEDS TAMIL OCR] {pdf_path.name} ({total_pages} pages - scanned/legacy font)")
+                    continue
 
             chapters = detect_chapter_boundaries(pages) if meta["source_type"] == "textbook" else []
             all_chunks = []

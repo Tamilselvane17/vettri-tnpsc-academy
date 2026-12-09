@@ -11,7 +11,7 @@ from app.api.deps import get_current_admin, get_current_user
 from app.core.config import get_settings
 from app.db.session import SessionLocal, get_db
 from app.models.enums import DocumentSourceType, ProcessingStatus, UserRole
-from app.models.library import DocumentChunk, Embedding, QuestionPaper, Textbook, TextbookChapter
+from app.models.library import DocumentChunk, QuestionPaper, Textbook, TextbookChapter
 from app.models.user import User
 from app.schemas.library import (
     BookReaderPageOut,
@@ -27,8 +27,7 @@ from app.schemas.library import (
     TextbookOut,
 )
 from app.services.embedding_service import (
-    cosine_similarity,
-    generate_query_embedding,
+    retrieve_ranked_chunks,
     store_chunk_embeddings,
 )
 from app.services.pdf_processor import (
@@ -92,21 +91,25 @@ def _run_question_paper_processing(paper_id: int) -> None:
             pass
 
 
-def _serialize_textbook(db: Session, book: Textbook) -> TextbookOut:
-    chunk_count = db.scalar(
-        select(func.count(DocumentChunk.id)).where(DocumentChunk.textbook_id == book.id)
-    ) or 0
+def _serialize_textbook(db: Session, book: Textbook, chunk_count: Optional[int] = None) -> TextbookOut:
+    if chunk_count is None:
+        chunk_count = (
+            db.scalar(select(func.count(DocumentChunk.id)).where(DocumentChunk.textbook_id == book.id)) or 0
+        )
     data = TextbookOut.model_validate(book)
     data.chunk_count = int(chunk_count)
+    data.has_pdf_file = Path(book.file_path).is_file()
     return data
 
 
-def _serialize_paper(db: Session, paper: QuestionPaper) -> QuestionPaperOut:
-    chunk_count = db.scalar(
-        select(func.count(DocumentChunk.id)).where(DocumentChunk.question_paper_id == paper.id)
-    ) or 0
+def _serialize_paper(db: Session, paper: QuestionPaper, chunk_count: Optional[int] = None) -> QuestionPaperOut:
+    if chunk_count is None:
+        chunk_count = (
+            db.scalar(select(func.count(DocumentChunk.id)).where(DocumentChunk.question_paper_id == paper.id)) or 0
+        )
     data = QuestionPaperOut.model_validate(paper)
     data.chunk_count = int(chunk_count)
+    data.has_pdf_file = Path(paper.file_path).is_file()
     return data
 
 
@@ -126,7 +129,14 @@ def list_textbooks(
         stmt = stmt.where(Textbook.is_active.is_(True), Textbook.is_authorized.is_(True))
 
     books = list(db.scalars(stmt).unique())
-    return [_serialize_textbook(db, book) for book in books]
+    counts_map = dict(
+        db.execute(
+            select(DocumentChunk.textbook_id, func.count(DocumentChunk.id))
+            .where(DocumentChunk.textbook_id.is_not(None))
+            .group_by(DocumentChunk.textbook_id)
+        ).all()
+    )
+    return [_serialize_textbook(db, book, counts_map.get(book.id, 0)) for book in books]
 
 
 @router.post("/textbooks", response_model=TextbookOut, status_code=status.HTTP_201_CREATED)
@@ -295,7 +305,14 @@ def list_question_papers(
         stmt = stmt.where(QuestionPaper.is_active.is_(True), QuestionPaper.is_authorized.is_(True))
 
     papers = list(db.scalars(stmt))
-    return [_serialize_paper(db, paper) for paper in papers]
+    counts_map = dict(
+        db.execute(
+            select(DocumentChunk.question_paper_id, func.count(DocumentChunk.id))
+            .where(DocumentChunk.question_paper_id.is_not(None))
+            .group_by(DocumentChunk.question_paper_id)
+        ).all()
+    )
+    return [_serialize_paper(db, paper, counts_map.get(paper.id, 0)) for paper in papers]
 
 
 @router.post("/question-papers", response_model=QuestionPaperOut, status_code=status.HTTP_201_CREATED)
@@ -394,45 +411,23 @@ def search_library_chunks(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    stmt = (
-        select(DocumentChunk, Embedding, Textbook, TextbookChapter, QuestionPaper)
-        .outerjoin(Embedding, Embedding.chunk_id == DocumentChunk.id)
-        .outerjoin(Textbook, Textbook.id == DocumentChunk.textbook_id)
-        .outerjoin(TextbookChapter, TextbookChapter.id == DocumentChunk.chapter_id)
-        .outerjoin(QuestionPaper, QuestionPaper.id == DocumentChunk.question_paper_id)
+    ranked = retrieve_ranked_chunks(
+        db=db,
+        query=q,
+        chapter_id=chapter_id,
+        standard_class=standard_class,
+        exam_year=exam_year,
+        only_authorized=current_user.role != UserRole.ADMIN.value,
+        limit=limit,
+        min_score=0.05,
     )
-    if standard_class is not None:
-        stmt = stmt.where(Textbook.standard_class == standard_class)
-    if chapter_id is not None:
-        stmt = stmt.where(DocumentChunk.chapter_id == chapter_id)
-    if exam_year is not None:
-        stmt = stmt.where(QuestionPaper.exam_year == exam_year)
-
-    rows = db.execute(stmt).all()
-    if not rows:
+    if not ranked:
         return SearchResponse(query=q, total_hits=0, hits=[])
 
-    first_model = next((emb.model_name for _, emb, _, _, _ in rows if emb is not None), None)
-    _, query_vec = generate_query_embedding(q, target_model=first_model)
-    query_lower = q.strip().lower()
-
-    scored_hits: list[ChunkSearchHit] = []
-    for chunk, emb, book, chapter, paper in rows:
-        if current_user.role != UserRole.ADMIN.value:
-            if book and not (book.is_active and book.is_authorized):
-                continue
-            if paper and not (paper.is_active and paper.is_authorized):
-                continue
-
-        vec_score = cosine_similarity(query_vec, emb.vector_json) if emb else 0.0
-        keyword_bonus = 0.35 if query_lower in chunk.content_text.lower() else 0.0
-        total_score = round(vec_score + keyword_bonus, 4)
-
-        if total_score <= 0.05 and keyword_bonus == 0.0:
-            continue
-
+    hits: list[ChunkSearchHit] = []
+    for total_score, chunk, book, chapter, paper in ranked:
         is_book = chunk.source_type == DocumentSourceType.TEXTBOOK.value and book is not None
-        scored_hits.append(
+        hits.append(
             ChunkSearchHit(
                 chunk_id=chunk.id,
                 source_type=chunk.source_type,
@@ -449,9 +444,7 @@ def search_library_chunks(
             )
         )
 
-    scored_hits.sort(key=lambda item: item.score, reverse=True)
-    top_hits = scored_hits[:limit]
-    return SearchResponse(query=q, total_hits=len(scored_hits), hits=top_hits)
+    return SearchResponse(query=q, total_hits=len(hits), hits=hits)
 
 
 @router.patch("/chapters/{chapter_id}", response_model=ChapterOut)

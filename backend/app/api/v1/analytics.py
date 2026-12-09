@@ -1,5 +1,6 @@
-from collections import defaultdict
+from collections import OrderedDict, defaultdict
 from datetime import date, timedelta
+from threading import Lock
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import select
@@ -14,8 +15,13 @@ from app.models.learning import DailyProgress
 from app.models.library import TextbookChapter
 from app.models.question import Question
 from app.models.user import User
+from app.services.gemini_client import generate_content_fast
 
 router = APIRouter(prefix="/analytics", tags=["AI Performance Analysis"])
+
+_REC_CACHE_LOCK = Lock()
+_RECOMMENDATION_CACHE: OrderedDict[tuple, list[str]] = OrderedDict()
+_RECOMMENDATION_CACHE_MAX = 512
 
 CATEGORY_LABELS_TA = {
     "grammar": "தமிழ் இலக்கணம்",
@@ -29,23 +35,38 @@ CATEGORY_LABELS_TA = {
 
 
 def _generate_tamil_recommendations(
+    user_id: int,
+    total_answered: int,
     overall_acc: float,
     weak_categories: list[dict],
     weak_chapters: list[dict],
     repeated_wrong_count: int,
     active_days_14: int,
+    mock_attempt_count: int,
 ) -> list[str]:
     if not weak_categories and not weak_chapters and overall_acc == 0:
         return [
             "பயிற்சித் தொடங்க: தினசரி 10-வினா பயிற்சி அல்லது டிஜிட்டல் நூலகத்தில் 6-ஆம் வகுப்பு தமிழ் பாடநூலில் இருந்து தொடங்குங்கள்."
         ]
 
+    cache_key = (
+        user_id,
+        total_answered,
+        overall_acc,
+        repeated_wrong_count,
+        active_days_14,
+        mock_attempt_count,
+    )
+    with _REC_CACHE_LOCK:
+        cached = _RECOMMENDATION_CACHE.get(cache_key)
+        if cached is not None:
+            _RECOMMENDATION_CACHE.move_to_end(cache_key)
+            return cached
+
     recommendations: list[str] = []
     settings = get_settings()
     if settings.GEMINI_API_KEY and settings.GEMINI_API_KEY.strip():
         try:
-            from google import genai
-
             summary_payload = {
                 "overall_accuracy_pct": overall_acc,
                 "weak_categories": weak_categories[:3],
@@ -53,17 +74,21 @@ def _generate_tamil_recommendations(
                 "repeated_wrong_count": repeated_wrong_count,
                 "active_days_last_14": active_days_14,
             }
-            client = genai.Client(api_key=settings.GEMINI_API_KEY.strip())
             prompt = (
                 "You are a TNPSC Tamil mentor. Based ONLY on this actual student performance JSON, "
                 "write 3 short, actionable recommendations in simple Tamil (one per line, no bullets or numbering). "
                 "Cite exact percentages from the JSON.\n"
                 f"{summary_payload}"
             )
-            resp = client.models.generate_content(model=settings.GEMINI_MODEL, contents=prompt)
+            _, resp = generate_content_fast(contents=prompt)
             lines = [line.strip(" -•1234567890.") for line in (resp.text or "").splitlines() if line.strip()]
             if lines:
-                return lines[:4]
+                result = lines[:4]
+                with _REC_CACHE_LOCK:
+                    _RECOMMENDATION_CACHE[cache_key] = result
+                    while len(_RECOMMENDATION_CACHE) > _RECOMMENDATION_CACHE_MAX:
+                        _RECOMMENDATION_CACHE.popitem(last=False)
+                return result
         except Exception:
             pass
 
@@ -206,11 +231,14 @@ def get_performance_analysis(
     )
 
     recommendations = _generate_tamil_recommendations(
+        user_id=current_user.id,
+        total_answered=total_answered,
         overall_acc=overall_accuracy,
         weak_categories=weak_categories,
         weak_chapters=weak_chapters,
         repeated_wrong_count=len(repeatedly_wrong),
         active_days_14=active_days_14,
+        mock_attempt_count=len(mock_trends),
     )
 
     return {

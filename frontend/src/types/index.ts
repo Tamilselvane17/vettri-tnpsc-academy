@@ -63,6 +63,7 @@ export interface Textbook {
   updated_at: string;
   chapters: TextbookChapter[];
   chunk_count: number;
+  has_pdf_file?: boolean;
 }
 
 export interface QuestionPaper {
@@ -82,6 +83,7 @@ export interface QuestionPaper {
   created_at: string;
   updated_at: string;
   chunk_count: number;
+  has_pdf_file?: boolean;
 }
 
 export interface ChunkSearchHit {

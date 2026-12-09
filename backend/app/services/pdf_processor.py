@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from functools import lru_cache
 import hashlib
+import os
 from pathlib import Path
 import re
 import shutil
@@ -53,16 +54,41 @@ def compute_sha256(file_path: Path) -> str:
 
 
 @lru_cache(maxsize=1)
+def _resolve_tesseract_cmd() -> Optional[str]:
+    found = shutil.which("tesseract")
+    if found:
+        return found
+    for candidate in (
+        Path(r"C:\Program Files\Tesseract-OCR\tesseract.exe"),
+        Path(r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe"),
+    ):
+        if candidate.is_file():
+            return str(candidate)
+    return None
+
+
 def _tesseract_available() -> bool:
-    return shutil.which("tesseract") is not None
+    return _resolve_tesseract_cmd() is not None
+
+
+def _resolve_tessdata_dir() -> Optional[Path]:
+    local_dir = Path(__file__).resolve().parents[3] / "storage" / "tessdata"
+    if (local_dir / "tam.traineddata").is_file():
+        return local_dir
+    return None
 
 
 def _ocr_page_image(page: pymupdf.Page) -> str:
-    if not _tesseract_available():
+    tesseract_cmd = _resolve_tesseract_cmd()
+    if not tesseract_cmd:
         return ""
     try:
         import pytesseract
 
+        pytesseract.pytesseract.tesseract_cmd = tesseract_cmd
+        tessdata_dir = _resolve_tessdata_dir()
+        if tessdata_dir and not os.environ.get("TESSDATA_PREFIX"):
+            os.environ["TESSDATA_PREFIX"] = str(tessdata_dir)
         pix = page.get_pixmap(dpi=200)
         mode = "RGBA" if pix.alpha else "RGB"
         image = Image.frombytes(mode, [pix.width, pix.height], pix.samples)
@@ -75,16 +101,22 @@ def _sanitize_text(text: str) -> str:
     return text.replace("\x00", "").encode("utf-8", "ignore").decode("utf-8")
 
 
-def extract_pdf_pages(file_path: Path, min_chars_for_text: int = 30) -> tuple[int, list[ExtractedPage]]:
+def extract_pdf_pages(
+    file_path: Path,
+    min_chars_for_text: int = 30,
+    ocr_if_no_tamil: bool = False,
+) -> tuple[int, list[ExtractedPage]]:
     pages: list[ExtractedPage] = []
+    tamil_re = re.compile(r"[\u0B80-\u0BFF]")
     with pymupdf.open(file_path) as doc:
         total_pages = len(doc)
         for index, page in enumerate(doc, start=1):
             text = _sanitize_text((page.get_text("text") or "").strip())
             method = ExtractionMethod.PYMUPDF.value
-            if len(text) < min_chars_for_text:
+            needs_ocr = len(text) < min_chars_for_text or (ocr_if_no_tamil and not tamil_re.search(text))
+            if needs_ocr:
                 ocr_text = _sanitize_text(_ocr_page_image(page))
-                if len(ocr_text) > len(text):
+                if ocr_text and (len(ocr_text) > len(text) or (ocr_if_no_tamil and tamil_re.search(ocr_text))):
                     text = ocr_text
                     method = ExtractionMethod.OCR.value
             pages.append(ExtractedPage(page_number=index, text=text, extraction_method=method))
