@@ -1,5 +1,6 @@
 from functools import lru_cache
 from threading import Lock
+import time
 from typing import Any, Optional
 
 from google import genai
@@ -96,6 +97,20 @@ def generate_content_fast(
             last_exc = exc
             if "NOT_FOUND" in err_msg or "404" in err_msg:
                 continue
+            if "503" in err_msg or "UNAVAILABLE" in err_msg or "429" in err_msg or "RESOURCE_EXHAUSTED" in err_msg:
+                time.sleep(1.5)
+                try:
+                    response = client.models.generate_content(
+                        model=candidate,
+                        contents=contents,
+                        config=fast_config,
+                    )
+                    with _MODEL_LOCK:
+                        _RESOLVED_MODEL = candidate
+                    return candidate, response
+                except Exception as retry_exc:
+                    last_exc = retry_exc
+                    continue
             raise
 
     raise RuntimeError(f"Gemini model call failed: {last_exc}")
