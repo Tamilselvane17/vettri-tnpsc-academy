@@ -2,10 +2,15 @@
 into a running தமிழ் TNPSC Academy backend (local or https://vettri-tnpsc-academy.onrender.com).
 
 Usage:
-    python scripts/ingest_tnpsc_folder.py --api-url https://vettri-tnpsc-academy.onrender.com/api/v1 --email admin@tamiltnpsc.academy --password Admin@12345
+    python scripts/ingest_tnpsc_folder.py --api-url https://vettri-tnpsc-academy.onrender.com/api/v1 --email admin@tamiltnpsc.academy
+
+The admin password is read from the TNPSC_ADMIN_PASSWORD environment variable,
+or asked for securely at the prompt. Never write it in this file.
 """
 
 import argparse
+import getpass
+import os
 from pathlib import Path
 import re
 import sys
@@ -75,10 +80,13 @@ def main() -> int:
     parser.add_argument("--folder", default=r"C:\Users\USER\Documents\tnpsc")
     parser.add_argument("--api-url", default="http://127.0.0.1:8000/api/v1")
     parser.add_argument("--email", default="admin@tamiltnpsc.academy")
-    parser.add_argument("--password", default="Admin@12345")
+    parser.add_argument("--password", default=os.environ.get("TNPSC_ADMIN_PASSWORD"))
     parser.add_argument("--batch-size", type=int, default=80)
     parser.add_argument("--dry-run", action="store_true", help="Extract and summarize PDFs without uploading")
     args = parser.parse_args()
+
+    if not args.password:
+        args.password = getpass.getpass("Admin password: ")
 
     base = args.api_url.rstrip("/")
     folder = Path(args.folder)

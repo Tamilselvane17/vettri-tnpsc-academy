@@ -35,5 +35,5 @@ npm run dev
 ```
 
 ### Default Seeded Accounts
-- **Admin:** `admin@tamiltnpsc.academy` / `Admin@12345`
+- **Admin:** `admin@tamiltnpsc.academy` (local development only; the live site's admin password has been changed and is not published)
 - **Student:** `student@tamiltnpsc.academy` / `Student@12345`

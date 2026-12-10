@@ -67,6 +67,6 @@ Because FastAPI now serves the compiled React frontend (`frontend/dist`) directl
 ---
 
 ## Pre-Launch Security Checklist
-1. Change the seeded admin password (`admin@tamiltnpsc.academy` / `Admin@12345`) immediately after first login.
+1. Change the seeded admin password (`admin@tamiltnpsc.academy`) immediately after first login.
 2. Never put `GEMINI_API_KEY` in frontend env vars (`VITE_*`); keep it strictly in backend environment secrets.
 3. Set `ENVIRONMENT=production` and a strong `SECRET_KEY`.
