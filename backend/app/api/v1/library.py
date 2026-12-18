@@ -420,6 +420,7 @@ def search_library_chunks(
         only_authorized=current_user.role != UserRole.ADMIN.value,
         limit=limit,
         min_score=0.05,
+        use_remote_embeddings=False,
     )
     if not ranked:
         return SearchResponse(query=q, total_hits=0, hits=[])

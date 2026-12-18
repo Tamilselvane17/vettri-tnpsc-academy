@@ -5,7 +5,7 @@ import re
 from typing import Optional, Sequence
 
 import numpy as np
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -138,15 +138,24 @@ def retrieve_ranked_chunks(
     only_authorized: bool = False,
     limit: int = 10,
     min_score: float = 0.0,
+    use_remote_embeddings: bool = True,
 ) -> list[tuple[float, DocumentChunk, Optional[Textbook], Optional[TextbookChapter], Optional[QuestionPaper]]]:
-    """Retrieve relevant chunks using SQL keyword pre-filtering before cosine ranking."""
-    base_stmt = (
-        select(DocumentChunk, Embedding, Textbook, TextbookChapter, QuestionPaper)
-        .outerjoin(Embedding, Embedding.chunk_id == DocumentChunk.id)
-        .outerjoin(Textbook, Textbook.id == DocumentChunk.textbook_id)
-        .outerjoin(TextbookChapter, TextbookChapter.id == DocumentChunk.chapter_id)
-        .outerjoin(QuestionPaper, QuestionPaper.id == DocumentChunk.question_paper_id)
-    )
+    """Retrieve relevant chunks using SQL keyword/FTS pre-filtering before similarity ranking."""
+    if use_remote_embeddings:
+        base_stmt = (
+            select(DocumentChunk, Embedding, Textbook, TextbookChapter, QuestionPaper)
+            .outerjoin(Embedding, Embedding.chunk_id == DocumentChunk.id)
+            .outerjoin(Textbook, Textbook.id == DocumentChunk.textbook_id)
+            .outerjoin(TextbookChapter, TextbookChapter.id == DocumentChunk.chapter_id)
+            .outerjoin(QuestionPaper, QuestionPaper.id == DocumentChunk.question_paper_id)
+        )
+    else:
+        base_stmt = (
+            select(DocumentChunk, Textbook, TextbookChapter, QuestionPaper)
+            .outerjoin(Textbook, Textbook.id == DocumentChunk.textbook_id)
+            .outerjoin(TextbookChapter, TextbookChapter.id == DocumentChunk.chapter_id)
+            .outerjoin(QuestionPaper, QuestionPaper.id == DocumentChunk.question_paper_id)
+        )
     if textbook_id is not None:
         base_stmt = base_stmt.where(DocumentChunk.textbook_id == textbook_id)
     if chapter_id is not None:
@@ -168,34 +177,58 @@ def retrieve_ranked_chunks(
 
     cleaned_query = (query or "").strip()
     if not cleaned_query:
-        rows = db.execute(base_stmt.limit(limit)).all()
-        return [(1.0, c, b, ch, p) for c, _, b, ch, p in rows]
+        raw_rows = db.execute(base_stmt.limit(limit)).all()
+        if use_remote_embeddings:
+            return [(1.0, c, b, ch, p) for c, _, b, ch, p in raw_rows]
+        return [(1.0, c, b, ch, p) for c, b, ch, p in raw_rows]
 
+    candidate_limit = 150 if use_remote_embeddings else max(40, limit * 4)
     tokens = _query_tokens(cleaned_query)
-    rows = []
+    raw_rows = []
     if tokens:
-        # Pre-filter in SQL so Postgres does not ship thousands of embedding vectors per query
         token_filters = [DocumentChunk.content_text.ilike(f"%{tok}%") for tok in tokens]
-        rows = db.execute(base_stmt.where(or_(*token_filters)).limit(150)).all()
+        if db.bind and db.bind.dialect.name == "postgresql":
+            token_filters.append(
+                func.to_tsvector("simple", DocumentChunk.content_text).op("@@")(
+                    func.plainto_tsquery("simple", cleaned_query)
+                )
+            )
+        raw_rows = db.execute(base_stmt.where(or_(*token_filters)).limit(candidate_limit)).all()
 
-    if not rows:
-        rows = db.execute(base_stmt.limit(200)).all()
-    if not rows:
+    if not raw_rows and use_remote_embeddings:
+        raw_rows = db.execute(base_stmt.limit(200)).all()
+    if not raw_rows:
         return []
 
-    first_model = next((emb.model_name for _, emb, _, _, _ in rows if emb is not None), None)
-    _, q_vec = generate_query_embedding(cleaned_query, target_model=first_model)
     q_lower = cleaned_query.lower()
 
-    scored: list[tuple[float, DocumentChunk, Optional[Textbook], Optional[TextbookChapter], Optional[QuestionPaper]]] = []
-    for chunk, emb, book, chapter, paper in rows:
-        vec_score = cosine_similarity(q_vec, emb.vector_json) if emb else 0.0
-        lower_text = chunk.content_text.lower()
-        keyword_bonus = 0.35 if q_lower in lower_text else 0.0
-        if keyword_bonus == 0.0 and len(tokens) > 1:
+    def _compute_keyword_bonus(lower_text: str) -> float:
+        if q_lower in lower_text:
+            return 0.35
+        if len(tokens) > 1:
             matched_tokens = sum(1 for tok in tokens[1:] if tok.lower() in lower_text)
             if matched_tokens:
-                keyword_bonus = min(0.28, matched_tokens * 0.1)
+                return min(0.28, matched_tokens * 0.1)
+        return 0.0
+
+    scored: list[tuple[float, DocumentChunk, Optional[Textbook], Optional[TextbookChapter], Optional[QuestionPaper]]] = []
+
+    if use_remote_embeddings:
+        first_model = next((emb.model_name for _, emb, _, _, _ in raw_rows if emb is not None), None)
+        _, q_vec = generate_query_embedding(cleaned_query, target_model=first_model)
+        candidates = (
+            (cosine_similarity(q_vec, emb.vector_json) if emb else 0.0, chunk, book, chapter, paper)
+            for chunk, emb, book, chapter, paper in raw_rows
+        )
+    else:
+        q_local = _local_hash_embedding(cleaned_query)
+        candidates = (
+            (cosine_similarity(q_local, _local_hash_embedding(chunk.content_text)), chunk, book, chapter, paper)
+            for chunk, book, chapter, paper in raw_rows
+        )
+
+    for vec_score, chunk, book, chapter, paper in candidates:
+        keyword_bonus = _compute_keyword_bonus(chunk.content_text.lower())
         total_score = round(vec_score + keyword_bonus, 4)
         if min_score > 0.0 and total_score <= min_score and keyword_bonus == 0.0:
             continue
