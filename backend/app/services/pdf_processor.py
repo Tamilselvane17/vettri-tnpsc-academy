@@ -8,7 +8,7 @@ import shutil
 from typing import Optional
 
 import pymupdf
-from PIL import Image
+from PIL import Image, ImageFilter, ImageOps
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
@@ -78,7 +78,14 @@ def _resolve_tessdata_dir() -> Optional[Path]:
     return None
 
 
-def _ocr_page_image(page: pymupdf.Page) -> str:
+def _clean_ocr_image(image: Image.Image) -> Image.Image:
+    """Convert to grayscale, normalize contrast, and sharpen text for cleaner Tamil OCR."""
+    gray = ImageOps.grayscale(image)
+    contrasted = ImageOps.autocontrast(gray, cutoff=1)
+    return contrasted.filter(ImageFilter.SHARPEN)
+
+
+def _ocr_page_image(page: pymupdf.Page, dpi: int = 300) -> str:
     tesseract_cmd = _resolve_tesseract_cmd()
     if not tesseract_cmd:
         return ""
@@ -89,16 +96,18 @@ def _ocr_page_image(page: pymupdf.Page) -> str:
         tessdata_dir = _resolve_tessdata_dir()
         if tessdata_dir and not os.environ.get("TESSDATA_PREFIX"):
             os.environ["TESSDATA_PREFIX"] = str(tessdata_dir)
-        pix = page.get_pixmap(dpi=200)
+        pix = page.get_pixmap(dpi=dpi)
         mode = "RGBA" if pix.alpha else "RGB"
         image = Image.frombytes(mode, [pix.width, pix.height], pix.samples)
-        return pytesseract.image_to_string(image, lang="tam+eng").strip()
+        cleaned = _clean_ocr_image(image)
+        return pytesseract.image_to_string(cleaned, lang="tam+eng").strip()
     except Exception:
         return ""
 
 
 def _sanitize_text(text: str) -> str:
-    return text.replace("\x00", "").encode("utf-8", "ignore").decode("utf-8")
+    cleaned = text.replace("\x00", "").replace("\u200b", "").replace("\u200c", "")
+    return cleaned.encode("utf-8", "ignore").decode("utf-8")
 
 
 def extract_pdf_pages(
