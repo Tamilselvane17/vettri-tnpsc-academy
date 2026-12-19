@@ -151,18 +151,28 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = location.pathname === item.to;
+            const isImportantNav = item.to === "/important-pdfs";
             return (
               <Link
                 key={item.to}
                 to={item.to}
                 className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 ${
                   active
-                    ? "bg-gradient-to-r from-teal-500 to-teal-600 text-white shadow-md shadow-teal-950/30 translate-x-0.5"
+                    ? isImportantNav
+                      ? "bg-gradient-to-r from-[#6D28D9] to-[#9D174D] text-white border border-amber-300 shadow-md"
+                      : "bg-gradient-to-r from-teal-500 to-teal-600 text-white shadow-md shadow-teal-950/30 translate-x-0.5"
+                    : isImportantNav
+                    ? "bg-amber-400/15 text-amber-200 border border-amber-300/35 hover:bg-amber-400/25 hover:text-white"
                     : "text-slate-200 hover:bg-white/10 hover:text-white hover:translate-x-0.5"
                 }`}
               >
-                <Icon className="w-4 h-4 shrink-0" />
-                <span>{item.label}</span>
+                <Icon className={`w-4 h-4 shrink-0 ${isImportantNav ? "text-amber-300" : ""}`} />
+                <span className="truncate">{item.label}</span>
+                {isImportantNav && (
+                  <span className="ml-auto px-1.5 py-0.5 rounded bg-amber-300 text-[#3B0764] text-[10px] font-extrabold">
+                    3 PDFs
+                  </span>
+                )}
               </Link>
             );
           })}

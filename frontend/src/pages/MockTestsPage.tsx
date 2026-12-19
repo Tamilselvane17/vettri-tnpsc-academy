@@ -257,6 +257,30 @@ export const MockTestsPage: React.FC = () => {
           </div>
         )}
 
+        {importantTests.length === 0 && (category !== "all" || difficultyFilter === "easy" || difficultyFilter === "medium") && (
+          <div className="rounded-2xl bg-gradient-to-r from-[#4C1D95] to-[#9D174D] border-2 border-amber-300 px-5 py-3.5 text-white flex flex-wrap items-center justify-between gap-3 shadow-md">
+            <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold">
+              <Sparkles className="w-4 h-4 text-amber-300 shrink-0" />
+              <span>
+                {t(
+                  "3 முக்கிய 10-ஆம் வகுப்பு PDF கடினத் தேர்வுகள் (இயல் 1–3, இயல் 4–6, முழுப் பாடம்) 'அனைத்தும்' & 'கடினம்' பிரிவுகளில் உள்ளன.",
+                  "3 Important 10th Tamil PDF Hard Mock Tests (Units 1–3, Units 4–6, Full Syllabus) are listed under All / Hard."
+                )}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setCategory("all");
+                setDifficultyFilter("all");
+              }}
+              className="px-3.5 py-1.5 rounded-xl bg-amber-300 hover:bg-amber-200 text-[#3B0764] text-xs font-extrabold cursor-pointer"
+            >
+              {t("முக்கியத் தேர்வுகளைக் காட்டு", "Show Important Tests")}
+            </button>
+          </div>
+        )}
+
         {importantTests.length > 0 && (
           <section className="rounded-3xl bg-gradient-to-br from-[#4C1D95] via-[#6D28D9] to-[#9D174D] p-5 sm:p-6 border-2 border-amber-300 ring-4 ring-amber-400/20 shadow-xl space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -388,7 +412,31 @@ export const MockTestsPage: React.FC = () => {
           </div>
         ) : regularTests.length > 0 ? (
           <div className="space-y-3">
-            {importantTests.length > 0 && (
+            {importantTests.length === 0 && (category !== "all" || difficultyFilter === "easy" || difficultyFilter === "medium") && (
+          <div className="rounded-2xl bg-gradient-to-r from-[#4C1D95] to-[#9D174D] border-2 border-amber-300 px-5 py-3.5 text-white flex flex-wrap items-center justify-between gap-3 shadow-md">
+            <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold">
+              <Sparkles className="w-4 h-4 text-amber-300 shrink-0" />
+              <span>
+                {t(
+                  "3 முக்கிய 10-ஆம் வகுப்பு PDF கடினத் தேர்வுகள் (இயல் 1–3, இயல் 4–6, முழுப் பாடம்) 'அனைத்தும்' & 'கடினம்' பிரிவுகளில் உள்ளன.",
+                  "3 Important 10th Tamil PDF Hard Mock Tests (Units 1–3, Units 4–6, Full Syllabus) are listed under All / Hard."
+                )}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setCategory("all");
+                setDifficultyFilter("all");
+              }}
+              className="px-3.5 py-1.5 rounded-xl bg-amber-300 hover:bg-amber-200 text-[#3B0764] text-xs font-extrabold cursor-pointer"
+            >
+              {t("முக்கியத் தேர்வுகளைக் காட்டு", "Show Important Tests")}
+            </button>
+          </div>
+        )}
+
+        {importantTests.length > 0 && (
               <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500 px-1">
                 {t("பிற மாதிரித் தேர்வுகள்", "Regular Mock Tests")}
               </h2>

@@ -9,6 +9,7 @@ import {
   Users,
 } from "lucide-react";
 import { apiRequest } from "../api/client";
+import { ImportantHighlightBanner } from "../components/ImportantHighlightBanner";
 import { AppLayout } from "../components/Layout";
 import { useLang } from "../context/LanguageContext";
 
@@ -93,6 +94,8 @@ export const AdminDashboardPage: React.FC = () => {
             </Link>
           </div>
         </div>
+
+        <ImportantHighlightBanner />
 
         {loading || !overview ? (
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">

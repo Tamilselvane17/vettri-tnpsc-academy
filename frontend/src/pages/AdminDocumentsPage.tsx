@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { apiRequest, fetchAuthorizedPdfBlobUrl, uploadWithProgress } from "../api/client";
+import { ImportantHighlightBanner } from "../components/ImportantHighlightBanner";
 import { AppLayout } from "../components/Layout";
 import { useLang } from "../context/LanguageContext";
 import type { QuestionPaper, Textbook, TextbookChapter } from "../types";
@@ -335,6 +336,8 @@ export const AdminDocumentsPage: React.FC = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
+        <ImportantHighlightBanner />
+
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold text-[#0F2342] flex items-center gap-2.5">
@@ -527,7 +530,9 @@ export const AdminDocumentsPage: React.FC = () => {
             </div>
           )}
 
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <ImportantHighlightBanner />
+
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
               <input
                 type="checkbox"
