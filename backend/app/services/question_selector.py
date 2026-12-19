@@ -13,12 +13,51 @@ _DIFFICULTY_ORDER = (
     QuestionDifficulty.MEDIUM.value,
     QuestionDifficulty.HARD.value,
 )
+_TEMPLATE_STOPWORDS = {
+    "என்ற",
+    "என்பதன்",
+    "என்பது",
+    "என்ன",
+    "எது",
+    "எவை",
+    "எந்த",
+    "எத்தனை",
+    "எவ்வாறு",
+    "எவ்வகை",
+    "யார்",
+    "எங்கு",
+    "எப்போது",
+    "சொல்லின்",
+    "பொருள்",
+    "நூலின்",
+    "நூல்",
+    "நூலை",
+    "பாடலை",
+    "பாடியவர்",
+    "இயற்றியவர்",
+    "எழுதியவர்",
+    "ஆசிரியர்",
+    "அழைக்கப்படுபவர்",
+    "அழைக்கப்படும்",
+    "போற்றப்படுபவர்",
+    "வகைப்படும்",
+    "கொண்டது",
+    "உள்ள",
+    "ஆகும்",
+    "tnpsc",
+    "pyq",
+}
 
 
 def normalize_question_text(text: str) -> str:
     """Normalize Tamil/English question text for duplicate and near-duplicate detection."""
     cleaned = _PUNCT_RE.sub(" ", (text or "").strip().lower())
     return " ".join(cleaned.split())
+
+
+def _content_tokens(normalized_text: str) -> set[str]:
+    tokens = [tok for tok in normalized_text.split() if tok not in _TEMPLATE_STOPWORDS]
+    return set(tokens) if tokens else set(normalized_text.split())
 
 
 def is_similar_question(
@@ -32,17 +71,23 @@ def is_similar_question(
         return False
 
     cand_tokens = set(cand_norm.split())
+    cand_content = _content_tokens(cand_norm)
     for ref in existing_normalized:
         if cand_norm == ref:
             return True
         if len(cand_norm) >= 24 and len(ref) >= 24 and (cand_norm in ref or ref in cand_norm):
             return True
         ref_tokens = set(ref.split())
-        if cand_tokens and ref_tokens:
-            jaccard = len(cand_tokens & ref_tokens) / len(cand_tokens | ref_tokens)
-            if jaccard >= threshold:
-                return True
-            if jaccard >= 0.55 and SequenceMatcher(None, cand_norm, ref).ratio() >= threshold:
+        ref_content = _content_tokens(ref)
+        if cand_tokens and ref_tokens and cand_content and ref_content:
+            full_jaccard = len(cand_tokens & ref_tokens) / len(cand_tokens | ref_tokens)
+            content_jaccard = len(cand_content & ref_content) / len(cand_content | ref_content)
+            # Require content words to actually overlap so template-sharing questions stay distinct
+            if content_jaccard >= threshold or (
+                content_jaccard >= 0.65
+                and full_jaccard >= 0.65
+                and SequenceMatcher(None, cand_norm, ref).ratio() >= threshold
+            ):
                 return True
     return False
 

@@ -6,9 +6,7 @@ import { LanguageProvider } from "./context/LanguageContext";
 import { AdminDashboardPage } from "./pages/AdminDashboardPage";
 import { AdminDocumentsPage } from "./pages/AdminDocumentsPage";
 import { AdminQuestionsPage } from "./pages/AdminQuestionsPage";
-import { BookReaderPage } from "./pages/BookReaderPage";
 import { DailyPracticePage } from "./pages/DailyPracticePage";
-import { DigitalLibraryPage } from "./pages/DigitalLibraryPage";
 import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
 import { LandingPage } from "./pages/LandingPage";
 import { LeaderboardPage } from "./pages/LeaderboardPage";
@@ -42,22 +40,7 @@ export const App: React.FC = () => {
                 </ProtectedRoute>
               }
             />
-            <Route
-              path="/library"
-              element={
-                <ProtectedRoute allowedRoles={["student", "admin"]}>
-                  <DigitalLibraryPage />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/library/read/:docType/:docId"
-              element={
-                <ProtectedRoute allowedRoles={["student", "admin"]}>
-                  <BookReaderPage />
-                </ProtectedRoute>
-              }
-            />
+            <Route path="/library/*" element={<Navigate to="/practice" replace />} />
             <Route
               path="/practice"
               element={

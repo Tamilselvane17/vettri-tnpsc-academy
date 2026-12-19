@@ -15,6 +15,7 @@ from app.core.limiter import limiter
 from app.db.base import Base
 from app.db.seed import seed_default_accounts
 from app.db.session import SessionLocal, engine
+from app.db.starter_bank import ensure_starter_question_bank
 import app.models  # noqa: F401
 
 settings = get_settings()
@@ -33,6 +34,8 @@ async def lifespan(_app: FastAPI):
     Base.metadata.create_all(bind=engine)
     with SessionLocal() as db:
         seed_default_accounts(db)
+        if active_settings.is_production:
+            ensure_starter_question_bank(db)
     yield
 
 

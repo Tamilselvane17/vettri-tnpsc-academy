@@ -1,7 +1,6 @@
 import React, { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
-  BookOpen,
   BrainCircuit,
   CalendarDays,
   ClipboardCheck,
@@ -54,11 +53,6 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
           icon: ClipboardCheck,
         },
         {
-          to: "/library",
-          label: t("டிஜிட்டல் நூலகம்", "Digital Library"),
-          icon: BookOpen,
-        },
-        {
           to: "/profile",
           label: t("சுயவிவரம்", "Profile"),
           icon: UserIcon,
@@ -69,11 +63,6 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
           to: "/dashboard",
           label: t("முகப்புப் பலகை", "Student Dashboard"),
           icon: LayoutDashboard,
-        },
-        {
-          to: "/library",
-          label: t("டிஜிட்டல் நூலகம்", "Digital Library"),
-          icon: BookOpen,
         },
         {
           to: "/practice",

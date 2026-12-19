@@ -97,11 +97,11 @@ export const StudentDashboardPage: React.FC = () => {
             </p>
           </div>
           <Link
-            to="/library"
+            to="/practice"
             className="btn-3d inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-semibold text-sm transition-colors shrink-0"
           >
             <BookOpen className="w-4 h-4" />
-            {t("பாடநூல்களைப் படி", "Open Digital Library")}
+            {t("தினசரி பயிற்சியைத் தொடங்கு", "Start Daily Practice")}
           </Link>
         </div>
 

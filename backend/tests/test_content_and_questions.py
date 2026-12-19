@@ -12,8 +12,11 @@ os.environ["DATABASE_URL"] = f"sqlite:///{Path(_tmp_dir.name, 'test_content_q.db
 os.environ["ENVIRONMENT"] = "development"
 
 from app.core.limiter import limiter  # noqa: E402
-from app.db.session import engine  # noqa: E402
+from app.db.session import SessionLocal, engine  # noqa: E402
+from app.db.starter_bank import STARTER_QUESTIONS, ensure_starter_question_bank  # noqa: E402
 from app.main import app  # noqa: E402
+from app.models.enums import QuestionCategory, QuestionDifficulty  # noqa: E402
+from app.services.question_selector import is_similar_question, normalize_question_text  # noqa: E402
 
 
 @pytest.fixture(scope="module")
@@ -148,3 +151,27 @@ def test_deduplicate_and_balanced_easy_medium_hard_selection(client):
     tests = client.get("/api/v1/mock-tests", headers=stu_headers).json()
     created_mt = next(t for t in tests if t["id"] == mt.json()["id"])
     assert created_mt["difficulty_breakdown"] == {"easy": 1, "medium": 1, "hard": 1}
+
+
+def test_starter_question_bank_covers_all_sections_and_difficulties_without_duplicates(client):
+    # Verify STARTER_QUESTIONS has >=7 Easy, >=7 Medium, >=7 Hard in all 7 categories and 0 duplicates
+    seen_norms: list[str] = []
+    counts: dict[tuple[str, str], int] = {}
+    for item in STARTER_QUESTIONS:
+        assert not is_similar_question(item["question_text_ta"], seen_norms), (
+            f"Duplicate in starter bank: {item['question_text_ta']}"
+        )
+        seen_norms.append(normalize_question_text(item["question_text_ta"]))
+        key = (item["category"], item["difficulty"])
+        counts[key] = counts.get(key, 0) + 1
+
+    for cat in QuestionCategory:
+        for diff in QuestionDifficulty:
+            assert counts.get((cat.value, diff.value), 0) >= 7, f"Missing {cat.value}/{diff.value}"
+
+    # Verify idempotent DB seeding
+    with SessionLocal() as db:
+        first = ensure_starter_question_bank(db)
+        assert first["created_questions"] > 150
+        second = ensure_starter_question_bank(db)
+        assert second["created_questions"] == 0
