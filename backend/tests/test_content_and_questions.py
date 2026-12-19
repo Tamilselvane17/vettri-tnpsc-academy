@@ -15,7 +15,7 @@ from app.core.limiter import limiter  # noqa: E402
 from app.db.session import SessionLocal, engine  # noqa: E402
 from app.db.starter_bank import STARTER_QUESTIONS, ensure_starter_question_bank  # noqa: E402
 from app.main import app  # noqa: E402
-from app.models.enums import QuestionCategory, QuestionDifficulty  # noqa: E402
+from app.models.enums import MockTestCategory, QuestionCategory, QuestionDifficulty  # noqa: E402
 from app.services.question_selector import is_similar_question, normalize_question_text  # noqa: E402
 
 
@@ -169,9 +169,42 @@ def test_starter_question_bank_covers_all_sections_and_difficulties_without_dupl
         for diff in QuestionDifficulty:
             assert counts.get((cat.value, diff.value), 0) >= 7, f"Missing {cat.value}/{diff.value}"
 
-    # Verify idempotent DB seeding
+    # Verify idempotent DB seeding and all 6 mock test tabs (50 Hard, 25 Med, 25 Easy, 100 Easy+Med)
     with SessionLocal() as db:
         first = ensure_starter_question_bank(db)
         assert first["created_questions"] > 150
+        assert first["created_mock_tests"] == 24
         second = ensure_starter_question_bank(db)
         assert second["created_questions"] == 0
+        assert second["created_mock_tests"] == 0
+
+    limiter.reset()
+    stu_res = client.post(
+        "/api/v1/auth/login",
+        headers={"X-Forwarded-For": "198.51.100.54"},
+        json={"email": "student@tamiltnpsc.academy", "password": "Student@12345"},
+    )
+    assert stu_res.status_code == 200
+    stu_headers = {"Authorization": f"Bearer {stu_res.json()['access_token']}"}
+
+    for cat in (
+        MockTestCategory.CHAPTER.value,
+        MockTestCategory.CLASS.value,
+        MockTestCategory.PREVIOUS_YEAR.value,
+        MockTestCategory.SUBJECT.value,
+        MockTestCategory.FULL_LENGTH.value,
+        MockTestCategory.CUSTOM.value,
+    ):
+        tab_tests = client.get(f"/api/v1/mock-tests?test_category={cat}", headers=stu_headers).json()
+        marks_set = {t["max_marks"] for t in tab_tests}
+        assert {25.0, 50.0, 100.0}.issubset(marks_set), f"Missing test marks in tab {cat}: {marks_set}"
+        assert any(t["difficulty_breakdown"]["hard"] == 50 for t in tab_tests)
+        assert any(t["difficulty_breakdown"]["medium"] == 25 for t in tab_tests)
+        assert any(t["difficulty_breakdown"]["easy"] == 25 for t in tab_tests)
+        assert any(
+            t["total_questions"] == 100
+            and t["difficulty_breakdown"]["hard"] == 0
+            and t["difficulty_breakdown"]["easy"] > 0
+            and t["difficulty_breakdown"]["medium"] > 0
+            for t in tab_tests
+        )

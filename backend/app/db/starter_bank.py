@@ -278,6 +278,12 @@ STARTER_QUESTIONS = [
     _q("‘செங்கதிர்’ என்பதன் இலக்கணக்குறிப்பு என்ன?", QuestionCategory.GRAMMAR, QuestionDifficulty.HARD, 10, 101, "A", "செம்மை + கதிர் — பண்புப் பெயர் மறைந்து வருவதால் பண்புத்தொகை ஆகும்.", [("A", "பண்புத்தொகை"), ("B", "வினைத்தொகை"), ("C", "உவமைத்தொகை"), ("D", "உம்மைத்தொகை")]),
     _q("‘ஆசிரியப்பா’ எத்தனை அடிச் சிற்றெல்லையைக் கொண்டது?", QuestionCategory.GRAMMAR, QuestionDifficulty.HARD, 10, 205, "C", "ஆசிரியப்பாவின் சிற்றெல்லை 3 அடிகள் ஆகும்.", [("A", "1 அடி"), ("B", "2 அடிகள்"), ("C", "3 அடிகள்"), ("D", "4 அடிகள்")]),
     _q("‘உயிரளபெடை’ எத்தனை வகைப்படும்?", QuestionCategory.GRAMMAR, QuestionDifficulty.HARD, 10, 20, "B", "செய்யுளிசை அளபெடை, இன்னிசை அளபெடை, சொல்லிசை அளபெடை என 3 வகைப்படும்.", [("A", "2"), ("B", "3"), ("C", "4"), ("D", "6")]),
+    _q("‘சீவக சிந்தாமணி’ காப்பியத்தின் ஆசிரியர் யார்?", QuestionCategory.AUTHORS_WORKS, QuestionDifficulty.HARD, 9, 104, "A", "சீவக சிந்தாமணியை விருத்தப்பாவில் இயற்றியவர் திருத்தக்கத் தேவர்.", [("A", "திருத்தக்கத் தேவர்"), ("B", "இளங்கோவடிகள்"), ("C", "சாத்தனார்"), ("D", "நாதகுத்தனார்")]),
+    _q("‘குண்டலகேசி’ காப்பியத்தை இயற்றியவர் யார்?", QuestionCategory.AUTHORS_WORKS, QuestionDifficulty.HARD, 9, 105, "D", "பௌத்த சமயக் காப்பியமான குண்டலகேசியை இயற்றியவர் நாதகுத்தனார்.", [("A", "திருத்தக்கத் தேவர்"), ("B", "தோலாமொழித் தேவர்"), ("C", "கொங்குவேளிர்"), ("D", "நாதகுத்தனார்")]),
+    _q("சங்க காலத்தில் ‘மருதத் திணைக்கு’ உரிய பெரும்பொழுது எது?", QuestionCategory.LITERARY_CONCEPTS, QuestionDifficulty.HARD, 10, 148, "C", "மருதமும் நெய்தலும் ஆறு பெரும்பொழுதுகளுக்கும் உரியன.", [("A", "கார்காலம் மட்டும்"), ("B", "கூதிர்காலம் மட்டும்"), ("C", "ஆறு பெரும்பொழுதுகளும்"), ("D", "முதுவேனில் மட்டும்")]),
+    _q("தமிழில் முதன்முதலில் ‘விருத்தப்பா’ வடிவில் அமைந்த காப்பியம் எது?", QuestionCategory.LITERARY_CONCEPTS, QuestionDifficulty.HARD, 9, 106, "B", "திருத்தக்கத் தேவரின் சீவக சிந்தாமணி தமிழில் முதல் விருத்தப்பா காப்பியமாகும்.", [("A", "சிலப்பதிகாரம்"), ("B", "சீவக சிந்தாமணி"), ("C", "பெரியபுராணம்"), ("D", "மணிமேகலை")]),
+    _q("‘இருபதாம் நூற்றாண்டின் ஔவையார்’ எனப் போற்றப்படுபவர் யார்?", QuestionCategory.TAMIL_HISTORY, QuestionDifficulty.HARD, 8, 134, "A", "சமூக சீர்திருத்தமும் தமிழ்ப்பணியும் ஆற்றிய அசலாம்பிகை அம்மையார் (அல்லது பண்டிதை) — நீதிக்கவிதைகளில் அசலாம்பிகை அம்மையார் போற்றப்படுகிறார்.", [("A", "அசலாம்பிகை அம்மையார்"), ("B", "நீலாம்பிகை அம்மையார்"), ("C", "மூவலூர் ராமாமிர்தம்"), ("D", "தர்மாம்பாள்")]),
+    _q("‘தொல்காப்பியம்’ எழுத்ததிகாரம், சொல்லதிகாரம், பொருளதிகாரம் ஆகிய ஒவ்வொன்றிலும் எத்தனை இயல்கள் உள்ளன?", QuestionCategory.GRAMMAR, QuestionDifficulty.HARD, 10, 152, "C", "ஒவ்வொரு அதிகாரத்திலும் 9 இயல்கள் வீதம் மொத்தம் 27 இயல்களைத் தொல்காப்பியம் கொண்டுள்ளது.", [("A", "6 இயல்கள்"), ("B", "7 இயல்கள்"), ("C", "9 இயல்கள்"), ("D", "12 இயல்கள்")]),
 ]
 
 
@@ -352,72 +358,122 @@ def ensure_starter_question_bank(db: Session, admin_id: Optional[int] = None) ->
     if created_q_count:
         db.commit()
 
+    def _pick_diff(preferred: list[Question], fallback: list[Question], diff: str, count: int, offset: int, used_norms: list[str]) -> list[Question]:
+        pref_d = [q for q in preferred if q.difficulty == diff]
+        fall_d = [q for q in fallback if q.difficulty == diff]
+        if fall_d:
+            shift = offset % len(fall_d)
+            fall_d = fall_d[shift:] + fall_d[:shift]
+        picked: list[Question] = []
+        seen_ids: set[int] = set()
+        for q in pref_d + fall_d:
+            if len(picked) >= count:
+                break
+            if q.id in seen_ids or is_similar_question(q.question_text_ta, used_norms):
+                continue
+            picked.append(q)
+            seen_ids.add(q.id)
+            norm = normalize_question_text(q.question_text_ta)
+            if norm:
+                used_norms.append(norm)
+        return picked
+
+    def _pick_tab_questions(preferred: list[Question], fallback: list[Question], count: int, diff_mode: str, offset: int) -> list[Question]:
+        used_norms: list[str] = []
+        if diff_mode in ("easy", "medium", "hard"):
+            return _pick_diff(preferred, fallback, diff_mode, count, offset, used_norms)
+        half = count // 2
+        easy_part = _pick_diff(preferred, fallback, "easy", half, offset, used_norms)
+        med_part = _pick_diff(preferred, fallback, "medium", count - len(easy_part), offset, used_norms)
+        combined = easy_part + med_part
+        if len(combined) < count:
+            # Top up remaining slots from easy if medium ran short, or vice-versa
+            extra_easy = _pick_diff(preferred, fallback, "easy", count - len(combined), offset + 7, used_norms)
+            combined.extend(extra_easy)
+        if len(combined) < count:
+            extra_med = _pick_diff(preferred, fallback, "medium", count - len(combined), offset + 11, used_norms)
+            combined.extend(extra_med)
+        return combined
+
     created_mt_count = 0
-    existing_mt_count = db.scalar(select(func.count(MockTest.id))) or 0
-    if existing_mt_count == 0:
-        published_qs = list(
-            db.scalars(
-                select(Question)
-                .where(Question.verification_status == VerificationStatus.PUBLISHED.value)
-                .order_by(Question.id.asc())
-            )
+    existing_titles = set(db.scalars(select(MockTest.title_ta)))
+    published_qs = list(
+        db.scalars(
+            select(Question)
+            .where(Question.verification_status == VerificationStatus.PUBLISHED.value)
+            .order_by(Question.id.asc())
         )
-        if published_qs:
-            specs = [
-                (
-                    "TNPSC பொதுத் தமிழ் முழு மாதிரித் தேர்வு (Easy + Medium + Hard)",
-                    MockTestCategory.FULL_LENGTH.value,
-                    None,
-                    published_qs,
-                    20,
-                    25,
-                ),
-                (
-                    "இலக்கணம் மற்றும் சொல்லகராதி சிறப்புத் தேர்வு",
-                    MockTestCategory.SUBJECT.value,
-                    None,
-                    [q for q in published_qs if q.category in ("grammar", "vocabulary")],
-                    12,
-                    15,
-                ),
-                (
-                    "இலக்கியம் மற்றும் ஆசிரியர்கள் சிறப்புத் தேர்வு",
-                    MockTestCategory.SUBJECT.value,
-                    None,
-                    [q for q in published_qs if q.category in ("literature", "authors_works", "literary_concepts")],
-                    12,
-                    15,
-                ),
-                (
-                    "முந்தைய ஆண்டு TNPSC மற்றும் தமிழ் வரலாறு தேர்வு",
-                    MockTestCategory.PREVIOUS_YEAR.value,
-                    None,
-                    [q for q in published_qs if q.category in ("previous_year", "tamil_history")],
-                    12,
-                    15,
-                ),
-                (
-                    "10-ஆம் வகுப்பு தமிழ் மாதிரித் தேர்வு",
-                    MockTestCategory.CLASS.value,
-                    10,
-                    [q for q in published_qs if q.standard_class == 10],
-                    12,
-                    15,
-                ),
-            ]
-            for title, cat, std, pool, count, mins in specs:
-                picked = select_balanced_questions(pool or published_qs, count)
+    )
+    if published_qs:
+        tab_configs = [
+            (
+                MockTestCategory.CHAPTER.value,
+                "இயல் வாரியாக",
+                [q for q in published_qs if q.chapter_id is not None or q.standard_class in (6, 7, 8, 9, 10)],
+                None,
+                0,
+            ),
+            (
+                MockTestCategory.CLASS.value,
+                "வகுப்பு வாரியாக",
+                [q for q in published_qs if q.standard_class in (10, 9, 8)],
+                10,
+                5,
+            ),
+            (
+                MockTestCategory.PREVIOUS_YEAR.value,
+                "முந்தைய ஆண்டு",
+                [q for q in published_qs if q.category in ("previous_year", "tamil_history")],
+                None,
+                11,
+            ),
+            (
+                MockTestCategory.SUBJECT.value,
+                "பிரிவு வாரியாக",
+                [q for q in published_qs if q.category in ("grammar", "vocabulary", "literary_concepts")],
+                None,
+                17,
+            ),
+            (
+                MockTestCategory.FULL_LENGTH.value,
+                "முழு நீளத் தேர்வு",
+                published_qs,
+                None,
+                23,
+            ),
+            (
+                MockTestCategory.CUSTOM.value,
+                "தனிப்பயன்",
+                [q for q in published_qs if q.category in ("literature", "authors_works", "grammar")],
+                None,
+                29,
+            ),
+        ]
+
+        test_tiers = [
+            ("Hard சிறப்புத் தேர்வு (50 மதிப்பெண்)", "hard", 50, 50, "கடின நிலை (Hard) 50 தனித்துவ வினாக்கள் — 50 மதிப்பெண்."),
+            ("Medium தேர்வு (25 மதிப்பெண்)", "medium", 25, 25, "நடுத்தர நிலை (Medium) 25 தனித்துவ வினாக்கள் — 25 மதிப்பெண்."),
+            ("Easy தேர்வு (25 மதிப்பெண்)", "easy", 25, 25, "எளிய நிலை (Easy) 25 தனித்துவ வினாக்கள் — 25 மதிப்பெண்."),
+            ("Easy + Medium முழுத் தேர்வு (100 மதிப்பெண்)", "easy_medium", 100, 90, "எளிது + நடுத்தரம் (Easy + Medium) 100 தனித்துவ வினாக்கள் — 100 மதிப்பெண்."),
+        ]
+
+        for cat_val, cat_label_ta, preferred_pool, std_val, offset in tab_configs:
+            for tier_title, diff_mode, q_count, mins, desc_ta in test_tiers:
+                title_ta = f"{cat_label_ta} — {tier_title}"
+                if title_ta in existing_titles:
+                    continue
+                picked = _pick_tab_questions(preferred_pool, published_qs, q_count, diff_mode, offset)
                 if not picked:
                     continue
                 mt = MockTest(
-                    title_ta=title,
-                    description_ta="எளிது, நடுத்தரம் மற்றும் கடினம் ஆகிய மூன்று நிலைகளிலும் சமச்சீரான தனித்துவ வினாக்கள்.",
-                    test_category=cat,
-                    standard_class=std,
+                    title_ta=title_ta,
+                    description_ta=desc_ta,
+                    test_category=cat_val,
+                    standard_class=std_val,
                     total_questions=len(picked),
-                    max_marks=round(len(picked) * 1.5, 2),
+                    max_marks=float(len(picked)),
                     duration_minutes=mins,
-                    marks_per_question=1.5,
+                    marks_per_question=1.0,
                     negative_marks_per_wrong=0.0,
                     is_published=True,
                     created_by=admin_id,
@@ -426,8 +482,9 @@ def ensure_starter_question_bank(db: Session, admin_id: Optional[int] = None) ->
                 db.flush()
                 for idx, q in enumerate(picked, start=1):
                     db.add(MockTestQuestion(mock_test_id=mt.id, question_id=q.id, question_order=idx))
+                existing_titles.add(title_ta)
                 created_mt_count += 1
-            if created_mt_count:
-                db.commit()
+        if created_mt_count:
+            db.commit()
 
     return {"created_questions": created_q_count, "created_mock_tests": created_mt_count}
