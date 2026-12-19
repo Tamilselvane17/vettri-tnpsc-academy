@@ -104,7 +104,7 @@ export const ImportantPdfsPage: React.FC = () => {
     <AppLayout>
       <div className="space-y-6">
         {/* Hero Banner */}
-        <div className="rounded-3xl bg-gradient-to-br from-[#0F2342] via-[#172554] to-[#1E1B4B] text-white p-6 sm:p-8 border-2 border-amber-400/70 shadow-lg">
+        <div className="rounded-3xl bg-gradient-to-br from-[#4C1D95] via-[#6D28D9] to-[#9D174D] text-white p-6 sm:p-8 border-2 border-amber-300 ring-4 ring-amber-400/20 shadow-xl">
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
             <div className="space-y-2 max-w-3xl">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-200 text-xs font-bold tracking-wide">
@@ -140,8 +140,8 @@ export const ImportantPdfsPage: React.FC = () => {
               className="bg-white rounded-3xl border-2 border-amber-300/80 shadow-md overflow-hidden flex flex-col justify-between hover:shadow-xl transition-shadow"
             >
               <div>
-                <div className="bg-gradient-to-r from-[#0F2342] to-[#1E3A5F] px-6 py-4 flex flex-wrap items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400 text-[#0F2342] text-xs font-extrabold">
+                <div className="bg-gradient-to-r from-[#581C87] to-[#9D174D] px-6 py-4 flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-300 text-[#3B0764] text-xs font-extrabold">
                     <Award className="w-3.5 h-3.5" />
                     {t(pdf.badge_ta, pdf.badge_en)}
                   </span>

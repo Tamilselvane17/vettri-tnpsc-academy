@@ -225,15 +225,15 @@ export const TestInterfacePage: React.FC = () => {
       <header
         className={`text-white px-4 sm:px-8 py-3.5 flex items-center justify-between ${
           isImportantTest
-            ? "bg-gradient-to-r from-[#0F2342] via-[#1E1B4B] to-[#0F2342] border-b-2 border-amber-400"
+            ? "bg-gradient-to-r from-[#4C1D95] via-[#6D28D9] to-[#9D174D] border-b-4 border-amber-300"
             : "bg-[#0F2342]"
         }`}
       >
         <div>
           <div className="flex flex-wrap items-center gap-2">
             {isImportantTest && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-400 text-[#0F2342] text-[11px] font-extrabold">
-                <Star className="w-3 h-3 fill-[#0F2342]" />
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-300 text-[#3B0764] text-[11px] font-extrabold">
+                <Star className="w-3 h-3 fill-[#3B0764]" />
                 {t(data.mock_test.badge_ta || "முக்கிய வினாக்கள்", data.mock_test.badge_en || "Important")}
               </span>
             )}

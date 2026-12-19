@@ -258,30 +258,30 @@ export const MockTestsPage: React.FC = () => {
         )}
 
         {importantTests.length > 0 && (
-          <section className="rounded-3xl bg-gradient-to-br from-[#0F2342] via-[#172554] to-[#1E1B4B] p-5 sm:p-6 border-2 border-amber-400/80 shadow-xl space-y-4">
+          <section className="rounded-3xl bg-gradient-to-br from-[#4C1D95] via-[#6D28D9] to-[#9D174D] p-5 sm:p-6 border-2 border-amber-300 ring-4 ring-amber-400/20 shadow-xl space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div>
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400 text-[#0F2342] text-xs font-extrabold tracking-wide">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-300 text-[#3B0764] text-xs font-extrabold tracking-wide shadow-xs">
                   <Sparkles className="w-3.5 h-3.5" />
-                  {t("முக்கிய வினாக்கள் · 2027 SPECIAL", "IMPORTANT QUESTIONS · 2027 SPECIAL")}
+                  {t("முக்கிய வினாக்கள் · 2027 SPECIAL (IMPORTANT)", "IMPORTANT QUESTIONS · 2027 SPECIAL")}
                 </span>
                 <h2 className="text-xl font-bold text-white font-tamil-display mt-2 flex items-center gap-2">
                   <Award className="w-5 h-5 text-amber-300 shrink-0" />
                   {t(
-                    "முக்கியக் கடின வினாத்தாள் தேர்வுகள் (10-ஆம் வகுப்பு தமிழ்)",
-                    "Important Hard Question Mock Tests (10th Tamil)"
+                    "முக்கியக் கடின வினாத்தாள் தேர்வுகள் (10-ஆம் வகுப்பு தமிழ் PDF)",
+                    "Important Hard PDF Mock Tests (10th Tamil)"
                   )}
                 </h2>
-                <p className="text-xs text-amber-100/90 mt-0.5">
+                <p className="text-xs text-amber-100 mt-0.5">
                   {t(
-                    "PDF வினாத்தாளிலிருந்து நேரடியாகத் தொகுக்கப்பட்ட 100 கடின வினாக்கள் · 100 மதிப்பெண்கள்.",
-                    "100 curated hard questions extracted directly from Important PDF papers · 100 Marks."
+                    "இரண்டு முக்கிய PDF வினாத்தாள்களிலிருந்து தொகுக்கப்பட்ட 100 கடின வினாக்கள் · 100 மதிப்பெண்கள்.",
+                    "100 curated hard questions extracted from both Important PDF papers · 100 Marks."
                   )}
                 </p>
               </div>
               <Link
                 to="/important-pdfs"
-                className="shrink-0 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-amber-300/40 text-amber-200 text-xs font-bold transition-colors"
+                className="shrink-0 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-300 hover:bg-amber-200 text-[#3B0764] text-xs font-extrabold shadow-sm transition-colors"
               >
                 <FileText className="w-4 h-4" />
                 {t("முக்கிய PDF-களைப் பார்", "Open Important PDFs")}
@@ -298,16 +298,16 @@ export const MockTestsPage: React.FC = () => {
                 return (
                   <div
                     key={test.id}
-                    className="rounded-2xl bg-white/10 backdrop-blur-xs border border-amber-300/50 p-5 text-white flex flex-col justify-between gap-4 hover:bg-white/15 transition-colors"
+                    className="rounded-2xl bg-gradient-to-br from-[#FFFBEB] via-[#FEF3C7] to-[#FFEDD5] border-2 border-amber-300 p-5 text-[#3B0764] shadow-lg flex flex-col justify-between gap-4 hover:shadow-2xl transition-shadow"
                   >
                     <div>
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-400 text-[#0F2342]">
-                            <Star className="w-3 h-3 fill-[#0F2342]" />
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-[#6D28D9] text-white shadow-xs">
+                            <Star className="w-3 h-3 fill-amber-300 text-amber-300" />
                             {badgeText}
                           </span>
-                          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-white/15 text-amber-100 border border-white/20">
+                          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-300/70 text-[#3B0764] border border-amber-400">
                             {categoryLabels[test.test_category] || test.test_category}
                           </span>
                         </div>
@@ -317,14 +317,14 @@ export const MockTestsPage: React.FC = () => {
                               type="button"
                               onClick={() => handleTogglePublish(test.id)}
                               title={test.is_published ? "Unpublish" : "Publish"}
-                              className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-amber-200 cursor-pointer"
+                              className="p-1.5 rounded-lg bg-purple-100 hover:bg-purple-200 text-[#4C1D95] cursor-pointer"
                             >
                               {test.is_published ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
                             </button>
                             <button
                               type="button"
                               onClick={() => handleDeleteTest(test.id)}
-                              className="p-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/40 text-rose-200 cursor-pointer"
+                              className="p-1.5 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-700 cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -332,23 +332,23 @@ export const MockTestsPage: React.FC = () => {
                         )}
                       </div>
 
-                      <h3 className="font-tamil-display font-bold text-lg text-white mt-3">{test.title_ta}</h3>
+                      <h3 className="font-tamil-display font-extrabold text-lg text-[#3B0764] mt-3">{test.title_ta}</h3>
                       {test.description_ta && (
-                        <p className="text-xs text-slate-200 mt-1 tamil-leading">{test.description_ta}</p>
+                        <p className="text-xs text-[#581C87]/85 mt-1 tamil-leading">{test.description_ta}</p>
                       )}
 
                       <div className="mt-3 flex flex-wrap gap-2 text-xs font-mono-num">
-                        <span className="px-2.5 py-1 rounded-lg bg-white/10 text-amber-200 font-semibold">
+                        <span className="px-2.5 py-1 rounded-lg bg-white/80 border border-amber-300 text-[#4C1D95] font-bold">
                           {test.total_questions} {t("வினாக்கள்", "Qs")}
                         </span>
-                        <span className="px-2.5 py-1 rounded-lg bg-white/10 text-amber-200 font-semibold">
+                        <span className="px-2.5 py-1 rounded-lg bg-white/80 border border-amber-300 text-[#4C1D95] font-bold">
                           {test.max_marks} {t("மதிப்பெண்", "Marks")}
                         </span>
-                        <span className="px-2.5 py-1 rounded-lg bg-white/10 text-teal-200 inline-flex items-center gap-1">
+                        <span className="px-2.5 py-1 rounded-lg bg-white/80 border border-amber-300 text-[#9D174D] font-bold inline-flex items-center gap-1">
                           <Clock className="w-3.5 h-3.5" />
                           {test.duration_minutes} {t("நிமிடம்", "mins")}
                         </span>
-                        <span className="px-2.5 py-1 rounded-lg bg-rose-500/30 border border-rose-300/40 text-rose-100 font-semibold">
+                        <span className="px-2.5 py-1 rounded-lg bg-rose-700 text-white font-bold">
                           Hard: {test.difficulty_breakdown?.hard ?? test.total_questions}
                         </span>
                       </div>
@@ -358,9 +358,9 @@ export const MockTestsPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => handleStartTest(test.id)}
-                        className="flex-1 min-w-[170px] inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#0F2342] text-sm font-extrabold shadow-md cursor-pointer transition-colors"
+                        className="flex-1 min-w-[170px] inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-gradient-to-r from-[#6D28D9] to-[#9D174D] hover:from-[#5B21B6] hover:to-[#831843] text-white text-sm font-extrabold shadow-md cursor-pointer transition-colors"
                       >
-                        <Play className="w-4 h-4 fill-[#0F2342]" />
+                        <Play className="w-4 h-4 fill-amber-300 text-amber-300" />
                         {t("முக்கியத் தேர்வைத் தொடங்கு", "Start Important Test")}
                       </button>
                       {pdfUrl && (
@@ -368,7 +368,7 @@ export const MockTestsPage: React.FC = () => {
                           href={pdfUrl}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-semibold transition-colors"
+                          className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3.5 rounded-xl bg-white hover:bg-amber-100 border-2 border-amber-400 text-[#4C1D95] text-xs font-extrabold transition-colors"
                         >
                           <ExternalLink className="w-3.5 h-3.5" />
                           {t("PDF பார்", "View PDF")}
@@ -387,8 +387,14 @@ export const MockTestsPage: React.FC = () => {
             {t("இந்தப் பிரிவில் இன்னும் மாதிரித் தேர்வுகள் வெளியிடப்படவில்லை.", "No mock tests published in this category yet.")}
           </div>
         ) : regularTests.length > 0 ? (
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {regularTests.map((test) => (
+          <div className="space-y-3">
+            {importantTests.length > 0 && (
+              <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500 px-1">
+                {t("பிற மாதிரித் தேர்வுகள்", "Regular Mock Tests")}
+              </h2>
+            )}
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {regularTests.map((test) => (
               <Tilt3DCard
                 key={test.id}
                 intensity={6}
@@ -474,6 +480,7 @@ export const MockTestsPage: React.FC = () => {
                 </div>
               </Tilt3DCard>
             ))}
+            </div>
           </div>
         ) : null}
 
