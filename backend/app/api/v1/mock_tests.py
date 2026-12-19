@@ -308,6 +308,7 @@ def start_or_resume_mock_test(
     remaining_seconds = max(0, int((expires_at - now).total_seconds()))
 
     sound_enabled = float(test.max_marks) < 16.0
+    dist_cfg = test.distribution_config or {}
 
     return {
         "attempt_id": attempt.id,
@@ -320,6 +321,10 @@ def start_or_resume_mock_test(
             "marks_per_question": test.marks_per_question,
             "negative_marks_per_wrong": test.negative_marks_per_wrong,
             "sound_feedback_enabled": sound_enabled,
+            "is_important": bool(dist_cfg.get("is_important")),
+            "pdf_url": dist_cfg.get("pdf_url"),
+            "badge_ta": dist_cfg.get("badge_ta"),
+            "badge_en": dist_cfg.get("badge_en"),
         },
         "remaining_seconds": remaining_seconds,
         "saved_state": attempt.saved_state_json or {"answers": {}, "marked_for_review": []},

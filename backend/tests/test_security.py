@@ -30,9 +30,9 @@ def test_security_headers_present(client):
     res = client.get("/api/v1/health")
     assert res.status_code == 200
     assert res.headers["x-content-type-options"] == "nosniff"
-    assert res.headers["x-frame-options"] == "DENY"
+    assert res.headers["x-frame-options"] == "SAMEORIGIN"
     assert res.headers["referrer-policy"] == "strict-origin-when-cross-origin"
-    assert "frame-ancestors 'none'" in res.headers["content-security-policy"]
+    assert "frame-ancestors 'self'" in res.headers["content-security-policy"]
     assert "camera=()" in res.headers["permissions-policy"]
 
 

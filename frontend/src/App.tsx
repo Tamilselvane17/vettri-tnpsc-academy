@@ -8,6 +8,7 @@ import { AdminDocumentsPage } from "./pages/AdminDocumentsPage";
 import { AdminQuestionsPage } from "./pages/AdminQuestionsPage";
 import { DailyPracticePage } from "./pages/DailyPracticePage";
 import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
+import { ImportantPdfsPage } from "./pages/ImportantPdfsPage";
 import { LandingPage } from "./pages/LandingPage";
 import { LeaderboardPage } from "./pages/LeaderboardPage";
 import { LoginPage } from "./pages/LoginPage";
@@ -102,6 +103,14 @@ export const App: React.FC = () => {
               element={
                 <ProtectedRoute allowedRoles={["student", "admin"]}>
                   <LeaderboardPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/important-pdfs"
+              element={
+                <ProtectedRoute allowedRoles={["student", "admin"]}>
+                  <ImportantPdfsPage />
                 </ProtectedRoute>
               }
             />

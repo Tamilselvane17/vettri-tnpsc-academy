@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
-import { AlertCircle, BookmarkCheck, Clock, RotateCcw, Save, Volume2, VolumeX } from "lucide-react";
+import { AlertCircle, BookmarkCheck, Clock, ExternalLink, RotateCcw, Save, Star, Volume2, VolumeX } from "lucide-react";
 import { apiRequest } from "../api/client";
 import { useLang } from "../context/LanguageContext";
 import { playCorrectSound, playWrongSound } from "../utils/soundEffects";
@@ -15,6 +15,10 @@ interface TestPayload {
     total_questions: number;
     max_marks: number;
     sound_feedback_enabled?: boolean;
+    is_important?: boolean;
+    pdf_url?: string | null;
+    badge_ta?: string | null;
+    badge_en?: string | null;
   };
   remaining_seconds: number;
   saved_state: { answers?: Record<string, string>; marked_for_review?: number[] };
@@ -187,6 +191,7 @@ export const TestInterfacePage: React.FC = () => {
   const answeredCount = data.questions.filter((q) => Boolean(answers[String(q.id)])).length;
   const isSoundFeedbackTest =
     data.mock_test.max_marks < 16 && Boolean(data.mock_test.sound_feedback_enabled ?? true);
+  const isImportantTest = Boolean(data.mock_test.is_important);
 
   const handleSelectOption = (optionLabel: string) => {
     setAnswers((prev) => ({ ...prev, [String(currentQ.id)]: optionLabel }));
@@ -217,9 +222,34 @@ export const TestInterfacePage: React.FC = () => {
   return (
     <div className="min-h-screen bg-[#FAF9F6] flex flex-col">
       {/* Top Exam Bar */}
-      <header className="bg-[#0F2342] text-white px-4 sm:px-8 py-3.5 flex items-center justify-between">
+      <header
+        className={`text-white px-4 sm:px-8 py-3.5 flex items-center justify-between ${
+          isImportantTest
+            ? "bg-gradient-to-r from-[#0F2342] via-[#1E1B4B] to-[#0F2342] border-b-2 border-amber-400"
+            : "bg-[#0F2342]"
+        }`}
+      >
         <div>
-          <h1 className="font-bold text-sm sm:text-base">{data.mock_test.title_ta}</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            {isImportantTest && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-400 text-[#0F2342] text-[11px] font-extrabold">
+                <Star className="w-3 h-3 fill-[#0F2342]" />
+                {t(data.mock_test.badge_ta || "முக்கிய வினாக்கள்", data.mock_test.badge_en || "Important")}
+              </span>
+            )}
+            <h1 className="font-bold text-sm sm:text-base">{data.mock_test.title_ta}</h1>
+            {isImportantTest && data.mock_test.pdf_url && (
+              <a
+                href={data.mock_test.pdf_url}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/15 hover:bg-white/25 text-amber-200 text-[11px] font-semibold"
+              >
+                <ExternalLink className="w-3 h-3" />
+                PDF
+              </a>
+            )}
+          </div>
           <p className="text-xs text-teal-300">
             {t("வினா", "Question")} {currentIndex + 1} / {data.questions.length} ·{" "}
             {answeredCount} {t("பதிலளிக்கப்பட்டது", "answered")}

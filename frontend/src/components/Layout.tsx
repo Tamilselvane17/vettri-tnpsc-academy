@@ -4,6 +4,7 @@ import {
   BrainCircuit,
   CalendarDays,
   ClipboardCheck,
+  FileText,
   FileUp,
   Globe,
   GraduationCap,
@@ -53,6 +54,11 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
           icon: ClipboardCheck,
         },
         {
+          to: "/important-pdfs",
+          label: t("முக்கிய PDF-கள்", "Important PDFs"),
+          icon: FileText,
+        },
+        {
           to: "/profile",
           label: t("சுயவிவரம்", "Profile"),
           icon: UserIcon,
@@ -73,6 +79,11 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
           to: "/mock-tests",
           label: t("மாதிரித் தேர்வுகள்", "Mock Tests"),
           icon: ClipboardCheck,
+        },
+        {
+          to: "/important-pdfs",
+          label: t("முக்கிய PDF-கள்", "Important PDFs"),
+          icon: FileText,
         },
         {
           to: "/analytics",

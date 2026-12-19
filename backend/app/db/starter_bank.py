@@ -487,4 +487,10 @@ def ensure_starter_question_bank(db: Session, admin_id: Optional[int] = None) ->
         if created_mt_count:
             db.commit()
 
+    from app.db.important_pdfs_bank import ensure_important_pdf_mock_tests
+
+    imp_res = ensure_important_pdf_mock_tests(db, admin_id=admin_id)
+    created_q_count += imp_res["created_questions"]
+    created_mt_count += imp_res["created_mock_tests"]
+
     return {"created_questions": created_q_count, "created_mock_tests": created_mt_count}

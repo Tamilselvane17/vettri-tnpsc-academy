@@ -12,6 +12,7 @@ os.environ["DATABASE_URL"] = f"sqlite:///{Path(_tmp_dir.name, 'test_content_q.db
 os.environ["ENVIRONMENT"] = "development"
 
 from app.core.limiter import limiter  # noqa: E402
+from app.db.important_pdfs_bank import IMPORTANT_FULL_10TH_QUESTIONS, IMPORTANT_UNITS_1_TO_3_QUESTIONS  # noqa: E402
 from app.db.session import SessionLocal, engine  # noqa: E402
 from app.db.starter_bank import STARTER_QUESTIONS, ensure_starter_question_bank  # noqa: E402
 from app.main import app  # noqa: E402
@@ -169,11 +170,11 @@ def test_starter_question_bank_covers_all_sections_and_difficulties_without_dupl
         for diff in QuestionDifficulty:
             assert counts.get((cat.value, diff.value), 0) >= 7, f"Missing {cat.value}/{diff.value}"
 
-    # Verify idempotent DB seeding and all 6 mock test tabs (50 Hard, 25 Med, 25 Easy, 100 Easy+Med)
+    # Verify idempotent DB seeding and all 6 mock test tabs (50 Hard, 25 Med, 25 Easy, 100 Easy+Med) + 2 Important PDF tests
     with SessionLocal() as db:
         first = ensure_starter_question_bank(db)
-        assert first["created_questions"] > 150
-        assert first["created_mock_tests"] == 24
+        assert first["created_questions"] > 300
+        assert first["created_mock_tests"] == 26
         second = ensure_starter_question_bank(db)
         assert second["created_questions"] == 0
         assert second["created_mock_tests"] == 0
@@ -237,3 +238,32 @@ def test_starter_question_bank_covers_all_sections_and_difficulties_without_dupl
     big_start = client.post(f"/api/v1/mock-tests/{big_mt.json()['id']}/start", headers=stu_headers)
     assert big_start.status_code == 200
     assert big_start.json()["mock_test"]["sound_feedback_enabled"] is False
+
+    # Verify both 100-question Important PDF banks and Mock Tests
+    for bank in (IMPORTANT_UNITS_1_TO_3_QUESTIONS, IMPORTANT_FULL_10TH_QUESTIONS):
+        assert len(bank) == 100
+        for item in bank:
+            assert item["question_text_ta"].strip()
+            assert len(item["options"]) == 4
+            assert all(lbl in {"A", "B", "C", "D"} and txt.strip() for lbl, txt in item["options"])
+            assert item["correct_answer"] in {"A", "B", "C", "D"}
+            assert item["explanation_ta"].strip()
+            assert item["difficulty"] == "hard"
+
+    all_tests = client.get("/api/v1/mock-tests", headers=stu_headers).json()
+    important_tests = [t for t in all_tests if (t.get("distribution_config") or {}).get("is_important")]
+    assert len(important_tests) == 2
+    public_dir = Path(__file__).resolve().parents[2] / "frontend" / "public"
+    for imp_t in important_tests:
+        assert imp_t["total_questions"] == 100
+        assert imp_t["max_marks"] == 100.0
+        assert imp_t["difficulty_breakdown"] == {"easy": 0, "medium": 0, "hard": 100}
+        pdf_rel = imp_t["distribution_config"]["pdf_url"].lstrip("/")
+        assert (public_dir / pdf_rel).is_file(), f"Missing static PDF: {pdf_rel}"
+
+    imp_start = client.post(f"/api/v1/mock-tests/{important_tests[0]['id']}/start", headers=stu_headers)
+    assert imp_start.status_code == 200
+    imp_payload = imp_start.json()
+    assert imp_payload["mock_test"]["is_important"] is True
+    assert imp_payload["mock_test"]["pdf_url"]
+    assert len(imp_payload["questions"]) == 100
