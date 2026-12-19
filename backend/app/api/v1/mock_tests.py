@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.api.deps import get_current_admin, get_current_user
+from app.core.config import get_settings
 from app.db.base import utc_now
 from app.db.session import get_db
 from app.models.assessment import MockTest, MockTestQuestion, StudentAnswer, TestAttempt
@@ -65,6 +66,16 @@ def list_mock_tests(
         stmt = stmt.where(MockTest.test_category == test_category)
 
     tests = list(db.scalars(stmt))
+    if (
+        get_settings().is_production
+        and not test_category
+        and sum(1 for t in tests if (t.distribution_config or {}).get("is_important")) < 4
+    ):
+        from app.db.important_pdfs_bank import ensure_important_pdf_mock_tests
+
+        res = ensure_important_pdf_mock_tests(db)
+        if res["created_mock_tests"] > 0:
+            tests = list(db.scalars(stmt))
     test_ids = [t.id for t in tests]
     breakdown_map: dict[int, dict[str, int]] = {
         tid: {"easy": 0, "medium": 0, "hard": 0} for tid in test_ids
@@ -106,6 +117,18 @@ def list_mock_tests(
                 "created_at": t.created_at,
             }
         )
+    important_pdf_order = {
+        "/pdfs/10th-tamil-units-1-to-3-hard-100.pdf": 1,
+        "/pdfs/10th-tamil-units-4-to-6-hard-100.pdf": 2,
+        "/pdfs/10th-tamil-units-7-to-9-hard-100.pdf": 3,
+        "/pdfs/10th-tamil-full-group4-hard-100.pdf": 4,
+    }
+    results.sort(
+        key=lambda item: (
+            0 if (item.get("distribution_config") or {}).get("is_important") else 1,
+            important_pdf_order.get((item.get("distribution_config") or {}).get("pdf_url") or "", 99),
+        )
+    )
     return results
 
 

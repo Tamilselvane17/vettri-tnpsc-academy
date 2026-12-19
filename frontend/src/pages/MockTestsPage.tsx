@@ -184,8 +184,21 @@ export const MockTestsPage: React.FC = () => {
     }
   };
 
+  const IMPORTANT_PDF_ORDER: Record<string, number> = {
+    "/pdfs/10th-tamil-units-1-to-3-hard-100.pdf": 1,
+    "/pdfs/10th-tamil-units-4-to-6-hard-100.pdf": 2,
+    "/pdfs/10th-tamil-units-7-to-9-hard-100.pdf": 3,
+    "/pdfs/10th-tamil-full-group4-hard-100.pdf": 4,
+  };
+
   const selectedBook = textbooks.find((b) => String(b.standard_class) === form.standard_class);
-  const importantTests = tests.filter((test) => Boolean(test.distribution_config?.is_important));
+  const importantTests = tests
+    .filter((test) => Boolean(test.distribution_config?.is_important))
+    .sort((a, b) => {
+      const orderA = IMPORTANT_PDF_ORDER[a.distribution_config?.pdf_url || ""] ?? 99;
+      const orderB = IMPORTANT_PDF_ORDER[b.distribution_config?.pdf_url || ""] ?? 99;
+      return orderA - orderB;
+    });
   const regularTests = tests.filter((test) => !test.distribution_config?.is_important);
 
   return (

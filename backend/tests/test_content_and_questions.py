@@ -263,6 +263,12 @@ def test_starter_question_bank_covers_all_sections_and_difficulties_without_dupl
     all_tests = client.get("/api/v1/mock-tests", headers=stu_headers).json()
     important_tests = [t for t in all_tests if (t.get("distribution_config") or {}).get("is_important")]
     assert len(important_tests) == 4
+    assert [t["distribution_config"]["pdf_url"] for t in important_tests] == [
+        "/pdfs/10th-tamil-units-1-to-3-hard-100.pdf",
+        "/pdfs/10th-tamil-units-4-to-6-hard-100.pdf",
+        "/pdfs/10th-tamil-units-7-to-9-hard-100.pdf",
+        "/pdfs/10th-tamil-full-group4-hard-100.pdf",
+    ]
     public_dir = Path(__file__).resolve().parents[2] / "frontend" / "public"
     for imp_t in important_tests:
         assert imp_t["total_questions"] == 100
