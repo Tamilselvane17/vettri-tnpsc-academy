@@ -274,8 +274,8 @@ export const MockTestsPage: React.FC = () => {
                 </h2>
                 <p className="text-xs text-amber-100 mt-0.5">
                   {t(
-                    "இரண்டு முக்கிய PDF வினாத்தாள்களிலிருந்து தொகுக்கப்பட்ட 100 கடின வினாக்கள் · 100 மதிப்பெண்கள்.",
-                    "100 curated hard questions extracted from both Important PDF papers · 100 Marks."
+                    "முக்கிய PDF வினாத்தாள்களிலிருந்து தொகுக்கப்பட்ட 100 கடின வினாத் தேர்வுகள் · தலா 100 மதிப்பெண்கள்.",
+                    "100-question curated hard mock tests extracted from Important PDF papers · 100 Marks each."
                   )}
                 </p>
               </div>
@@ -288,7 +288,7 @@ export const MockTestsPage: React.FC = () => {
               </Link>
             </div>
 
-            <div className="grid md:grid-cols-2 gap-4">
+            <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
               {importantTests.map((test) => {
                 const badgeText = t(
                   test.distribution_config?.badge_ta || "முக்கிய வினாக்கள்",

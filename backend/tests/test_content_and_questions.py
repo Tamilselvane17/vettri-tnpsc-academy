@@ -12,7 +12,11 @@ os.environ["DATABASE_URL"] = f"sqlite:///{Path(_tmp_dir.name, 'test_content_q.db
 os.environ["ENVIRONMENT"] = "development"
 
 from app.core.limiter import limiter  # noqa: E402
-from app.db.important_pdfs_bank import IMPORTANT_FULL_10TH_QUESTIONS, IMPORTANT_UNITS_1_TO_3_QUESTIONS  # noqa: E402
+from app.db.important_pdfs_bank import (  # noqa: E402
+    IMPORTANT_FULL_10TH_QUESTIONS,
+    IMPORTANT_UNITS_1_TO_3_QUESTIONS,
+    IMPORTANT_UNITS_4_TO_6_QUESTIONS,
+)
 from app.db.session import SessionLocal, engine  # noqa: E402
 from app.db.starter_bank import STARTER_QUESTIONS, ensure_starter_question_bank  # noqa: E402
 from app.main import app  # noqa: E402
@@ -170,11 +174,11 @@ def test_starter_question_bank_covers_all_sections_and_difficulties_without_dupl
         for diff in QuestionDifficulty:
             assert counts.get((cat.value, diff.value), 0) >= 7, f"Missing {cat.value}/{diff.value}"
 
-    # Verify idempotent DB seeding and all 6 mock test tabs (50 Hard, 25 Med, 25 Easy, 100 Easy+Med) + 2 Important PDF tests
+    # Verify idempotent DB seeding and all 6 mock test tabs + 3 Important PDF tests
     with SessionLocal() as db:
         first = ensure_starter_question_bank(db)
-        assert first["created_questions"] > 300
-        assert first["created_mock_tests"] == 26
+        assert first["created_questions"] > 400
+        assert first["created_mock_tests"] == 27
         second = ensure_starter_question_bank(db)
         assert second["created_questions"] == 0
         assert second["created_mock_tests"] == 0
@@ -239,8 +243,8 @@ def test_starter_question_bank_covers_all_sections_and_difficulties_without_dupl
     assert big_start.status_code == 200
     assert big_start.json()["mock_test"]["sound_feedback_enabled"] is False
 
-    # Verify both 100-question Important PDF banks and Mock Tests
-    for bank in (IMPORTANT_UNITS_1_TO_3_QUESTIONS, IMPORTANT_FULL_10TH_QUESTIONS):
+    # Verify all three 100-question Important PDF banks and Mock Tests
+    for bank in (IMPORTANT_UNITS_1_TO_3_QUESTIONS, IMPORTANT_UNITS_4_TO_6_QUESTIONS, IMPORTANT_FULL_10TH_QUESTIONS):
         assert len(bank) == 100
         for item in bank:
             assert item["question_text_ta"].strip()
@@ -252,7 +256,7 @@ def test_starter_question_bank_covers_all_sections_and_difficulties_without_dupl
 
     all_tests = client.get("/api/v1/mock-tests", headers=stu_headers).json()
     important_tests = [t for t in all_tests if (t.get("distribution_config") or {}).get("is_important")]
-    assert len(important_tests) == 2
+    assert len(important_tests) == 3
     public_dir = Path(__file__).resolve().parents[2] / "frontend" / "public"
     for imp_t in important_tests:
         assert imp_t["total_questions"] == 100

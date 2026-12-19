@@ -65,6 +65,36 @@ const IMPORTANT_PDFS: ImportantPdfItem[] = [
     ],
   },
   {
+    id: "10th-units-4-6",
+    title_ta: "10-ஆம் வகுப்பு தமிழ் (இயல்கள் 4, 5, 6) — 100 கடின வினாக்கள்",
+    title_en: "10th Tamil (Units 4, 5 & 6) — 100 Hard Questions",
+    badge_ta: "⭐ முக்கியத் தொகுப்பு · இயல்கள் 4–6",
+    badge_en: "⭐ Important Collection · Units 4–6",
+    pdf_url: "/pdfs/10th-tamil-units-4-to-6-hard-100.pdf",
+    filename: "TNPSC_Group4_2027_10th_Tamil_Units_4-6_Hard_100.pdf",
+    pages: 29,
+    questions_count: 100,
+    marks: 100,
+    duration_minutes: 90,
+    difficulty: "Hard (கடினம்)",
+    description_ta:
+      "TNPSC Group IV (2027) தேர்விற்காகப் பத்தாம் வகுப்பு பொதுத்தமிழ் இயல் 4 (அறிவியல், தொழில்நுட்பம் — செயற்கை நுண்ணறிவு, பெருமாள் திருமொழி, பரிபாடல், விண்ணைத் தாண்டிய தன்னம்பிக்கை), இயல் 5 (கல்வி — மொழிபெயர்ப்புக் கல்வி, நீதி வெண்பா, திருவிளையாடற் புராணம், வினா-விடை வகைகள், பொருள்கோள்), மற்றும் இயல் 6 (கலை, அழகியல், புதுமைகள் — நிகழ்கலை, முத்துக்குமாரசாமி பிள்ளைத்தமிழ், கம்பராமாயணம், அகப்பொருள் இலக்கணம், திருக்குறள்) ஆகிய இயல்களிலிருந்து 100 கடினமான முக்கிய வினாக்கள்.",
+    description_en:
+      "100 high-difficulty TNPSC Group IV (2027) important questions curated from 10th Standard Tamil Units 4 (Science & Technology), 5 (Education & Grammar), and 6 (Art, Aesthetics & Akapporul). Includes printable OMR sheet (page 19) and complete Tamil explanations (pages 20–29).",
+    highlights_ta: [
+      "பக்கம் 1–18: இயல் 4–6 சார்ந்த 100 கடினமான பல்தேர்வு வினாக்கள்",
+      "பக்கம் 19: சுயபயிற்சி OMR விடைத்தாள் (100 வினாக்கள்)",
+      "பக்கம் 20–29: 100 வினாக்களுக்கும் சரியான விடை & விரிவான விளக்கங்கள்",
+      "வழு-வழாநிலை, பொருள்கோள், அகப்பொருள், திருக்குறள் நுட்ப வினாக்கள்",
+    ],
+    highlights_en: [
+      "Pages 1–18: 100 hard MCQs covering Units 4, 5 & 6",
+      "Page 19: Printable practice OMR answer sheet",
+      "Pages 20–29: Complete answer key & detailed Tamil explanations",
+      "Deep grammar application, Porulkol, Akapporul & Thirukkural MCQs",
+    ],
+  },
+  {
     id: "10th-full-syllabus",
     title_ta: "10-ஆம் வகுப்பு தமிழ் முழுப் பாடப்பகுதி — 100 கடின வினாக்கள்",
     title_en: "10th Tamil Full Syllabus — 100 Hard Group 4 Questions",
@@ -133,7 +163,7 @@ export const ImportantPdfsPage: React.FC = () => {
         </div>
 
         {/* PDF Cards */}
-        <div className="grid lg:grid-cols-2 gap-6">
+        <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-6">
           {IMPORTANT_PDFS.map((pdf) => (
             <div
               key={pdf.id}

@@ -117,14 +117,14 @@ export const StudentDashboardPage: React.FC = () => {
             </span>
             <h2 className="font-tamil-display text-lg font-bold text-white">
               {t(
-                "10-ஆம் வகுப்பு தமிழ் — 2 முக்கிய PDF வினாத்தாள்கள் & 200 கடின வினாத் தேர்வுகள்",
-                "10th Tamil — 2 Important Question Paper PDFs & 200 Hard Mock Tests"
+                "10-ஆம் வகுப்பு தமிழ் — 3 முக்கிய PDF வினாத்தாள்கள் & 300 கடின வினாத் தேர்வுகள்",
+                "10th Tamil — 3 Important Question Paper PDFs & 300 Hard Mock Tests"
               )}
             </h2>
             <p className="text-xs text-amber-100">
               {t(
-                "இயல்கள் 1–3 (100 வினாக்கள்) மற்றும் முழுப் பாடப்பகுதி (100 வினாக்கள்) — நேரடி ஆன்லைன் தேர்வு & PDF பதிவிறக்கம்.",
-                "Units 1–3 (100 Qs) & Full 10th Syllabus (100 Qs) — available as highlighted online Mock Tests and downloadable PDFs."
+                "இயல்கள் 1–3 (100 வினாக்கள்), இயல்கள் 4–6 (100 வினாக்கள்) மற்றும் முழுப் பாடப்பகுதி (100 வினாக்கள்) — நேரடி ஆன்லைன் தேர்வு & PDF பதிவிறக்கம்.",
+                "Units 1–3 (100 Qs), Units 4–6 (100 Qs) & Full 10th Syllabus (100 Qs) — available as highlighted online Mock Tests and downloadable PDFs."
               )}
             </p>
           </div>
