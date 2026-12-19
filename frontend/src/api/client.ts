@@ -10,6 +10,28 @@ export class ApiError extends Error {
   }
 }
 
+function extractApiErrorMessage(detail: unknown, fallback: string): string {
+  if (typeof detail === "string" && detail.trim()) {
+    return detail.replace(/^Value error,\s*/i, "");
+  }
+  if (Array.isArray(detail)) {
+    const messages = detail
+      .map((item) => {
+        if (typeof item === "string") return item;
+        if (item && typeof item === "object" && "msg" in item) {
+          return String((item as { msg: unknown }).msg).replace(/^Value error,\s*/i, "");
+        }
+        return "";
+      })
+      .filter(Boolean);
+    if (messages.length > 0) return messages.join(" ");
+  }
+  if (detail && typeof detail === "object" && "msg" in detail) {
+    return String((detail as { msg: unknown }).msg).replace(/^Value error,\s*/i, "");
+  }
+  return fallback;
+}
+
 export function getStoredToken(): string | null {
   return localStorage.getItem("tnpsc_access_token");
 }
@@ -97,7 +119,11 @@ export async function apiRequest<T>(
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     const requires2FA = response.headers.get("X-2FA-Required") === "true";
-    throw new ApiError(data.detail || "கோரிக்கை தோல்வியடைந்தது.", response.status, requires2FA);
+    throw new ApiError(
+      extractApiErrorMessage(data.detail, "கோரிக்கை தோல்வியடைந்தது."),
+      response.status,
+      requires2FA
+    );
   }
   return data as T;
 }
@@ -128,7 +154,7 @@ export function uploadWithProgress<T>(
         if (xhr.status >= 200 && xhr.status < 300) {
           resolve(parsed as T);
         } else {
-          reject(new ApiError(parsed.detail || "பதிவேற்றம் தோல்வியடைந்தது.", xhr.status));
+          reject(new ApiError(extractApiErrorMessage(parsed.detail, "பதிவேற்றம் தோல்வியடைந்தது."), xhr.status));
         }
       } catch {
         reject(new ApiError("பதிலைப் படிக்க முடியவில்லை.", xhr.status));
