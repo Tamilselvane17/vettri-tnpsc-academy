@@ -170,7 +170,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
                 <span className="truncate">{item.label}</span>
                 {isImportantNav && (
                   <span className="ml-auto px-1.5 py-0.5 rounded bg-amber-300 text-[#3B0764] text-[10px] font-extrabold">
-                    3 PDFs
+                    4 PDFs
                   </span>
                 )}
               </Link>

@@ -15,14 +15,14 @@ export const ImportantHighlightBanner: React.FC = () => {
         </span>
         <h2 className="font-tamil-display text-lg font-bold text-white">
           {t(
-            "10-ஆம் வகுப்பு தமிழ் — 3 முக்கிய PDF வினாத்தாள்கள் & 300 கடின வினாத் தேர்வுகள்",
-            "10th Tamil — 3 Important Question Paper PDFs & 300 Hard Mock Tests"
+            "10-ஆம் வகுப்பு தமிழ் — 4 முக்கிய PDF வினாத்தாள்கள் & 400 கடின வினாத் தேர்வுகள்",
+            "10th Tamil — 4 Important Question Paper PDFs & 400 Hard Mock Tests"
           )}
         </h2>
         <p className="text-xs text-amber-100">
           {t(
-            "இயல்கள் 1–3 (100 வினாக்கள்), இயல்கள் 4–6 (100 வினாக்கள்) மற்றும் முழுப் பாடப்பகுதி (100 வினாக்கள்) — தனித்துவ வண்ணத் தேர்வாகவும் PDF-ஆகவும் உள்ளன.",
-            "Units 1–3 (100 Qs), Units 4–6 (100 Qs) & Full 10th Syllabus (100 Qs) — available as highlighted online Mock Tests and downloadable PDFs."
+            "இயல்கள் 1–3, இயல்கள் 4–6, இயல்கள் 7–9 மற்றும் முழுப் பாடப்பகுதி (தலா 100 வினாக்கள்) — தனித்துவ வண்ணத் தேர்வாகவும் PDF-ஆகவும் உள்ளன.",
+            "Units 1–3, Units 4–6, Units 7–9 & Full 10th Syllabus (100 Qs each) — available as highlighted online Mock Tests and downloadable PDFs."
           )}
         </p>
       </div>

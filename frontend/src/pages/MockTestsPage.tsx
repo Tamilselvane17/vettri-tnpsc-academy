@@ -263,8 +263,8 @@ export const MockTestsPage: React.FC = () => {
               <Sparkles className="w-4 h-4 text-amber-300 shrink-0" />
               <span>
                 {t(
-                  "3 முக்கிய 10-ஆம் வகுப்பு PDF கடினத் தேர்வுகள் (இயல் 1–3, இயல் 4–6, முழுப் பாடம்) 'அனைத்தும்' & 'கடினம்' பிரிவுகளில் உள்ளன.",
-                  "3 Important 10th Tamil PDF Hard Mock Tests (Units 1–3, Units 4–6, Full Syllabus) are listed under All / Hard."
+                  "4 முக்கிய 10-ஆம் வகுப்பு PDF கடினத் தேர்வுகள் (இயல் 1–3, இயல் 4–6, இயல் 7–9, முழுப் பாடம்) 'அனைத்தும்' & 'கடினம்' பிரிவுகளில் உள்ளன.",
+                  "4 Important 10th Tamil PDF Hard Mock Tests (Units 1–3, Units 4–6, Units 7–9, Full Syllabus) are listed under All / Hard."
                 )}
               </span>
             </div>
@@ -312,7 +312,7 @@ export const MockTestsPage: React.FC = () => {
               </Link>
             </div>
 
-            <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
+            <div className="grid md:grid-cols-2 gap-4">
               {importantTests.map((test) => {
                 const badgeText = t(
                   test.distribution_config?.badge_ta || "முக்கிய வினாக்கள்",
@@ -418,8 +418,8 @@ export const MockTestsPage: React.FC = () => {
               <Sparkles className="w-4 h-4 text-amber-300 shrink-0" />
               <span>
                 {t(
-                  "3 முக்கிய 10-ஆம் வகுப்பு PDF கடினத் தேர்வுகள் (இயல் 1–3, இயல் 4–6, முழுப் பாடம்) 'அனைத்தும்' & 'கடினம்' பிரிவுகளில் உள்ளன.",
-                  "3 Important 10th Tamil PDF Hard Mock Tests (Units 1–3, Units 4–6, Full Syllabus) are listed under All / Hard."
+                  "4 முக்கிய 10-ஆம் வகுப்பு PDF கடினத் தேர்வுகள் (இயல் 1–3, இயல் 4–6, இயல் 7–9, முழுப் பாடம்) 'அனைத்தும்' & 'கடினம்' பிரிவுகளில் உள்ளன.",
+                  "4 Important 10th Tamil PDF Hard Mock Tests (Units 1–3, Units 4–6, Units 7–9, Full Syllabus) are listed under All / Hard."
                 )}
               </span>
             </div>

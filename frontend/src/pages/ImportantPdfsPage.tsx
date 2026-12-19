@@ -95,6 +95,36 @@ const IMPORTANT_PDFS: ImportantPdfItem[] = [
     ],
   },
   {
+    id: "10th-units-7-9",
+    title_ta: "10-ஆம் வகுப்பு தமிழ் (இயல்கள் 7, 8, 9) — 100 கடின வினாக்கள்",
+    title_en: "10th Tamil (Units 7, 8 & 9) — 100 Hard Questions",
+    badge_ta: "⭐ முக்கியத் தொகுப்பு · இயல்கள் 7–9",
+    badge_en: "⭐ Important Collection · Units 7–9",
+    pdf_url: "/pdfs/10th-tamil-units-7-to-9-hard-100.pdf",
+    filename: "TNPSC_Group4_2027_10th_Tamil_Units_7-9_Hard_100.pdf",
+    pages: 29,
+    questions_count: 100,
+    marks: 100,
+    duration_minutes: 90,
+    difficulty: "Hard (கடினம்)",
+    description_ta:
+      "TNPSC Group IV (2027) தேர்விற்காகப் பத்தாம் வகுப்பு பொதுத்தமிழ் இயல் 7 (விதைநெல் — சிற்றகல் ஒளி, ஏர் புதிதா?, மெய்க்கீர்த்தி, சிலப்பதிகாரம், புறப்பொருள்), இயல் 8 (பெருவழி — சங்க இலக்கியத்தில் அறம், ஞானம், காலக்கணிதம், இராமானுசர், பா வகை அலகிடுதல்), மற்றும் இயல் 9 (அன்பின் மொழி — ஜெயகாந்தம், சித்தாளு, தேம்பாவணி, ஒருவன் இருக்கிறான், அணி இலக்கணம், திருக்குறள்) ஆகிய இயல்களிலிருந்து 100 கடினமான முக்கிய வினாக்கள்.",
+    description_en:
+      "100 high-difficulty TNPSC Group IV (2027) important questions curated from 10th Standard Tamil Units 7 (Purapporul & Silappathikaram), 8 (Prosody/Alagiduthal & Sangam Ethics), and 9 (Thembavani, Ani Ilakkanam & Thirukkural). Includes printable OMR sheet (page 19) and complete explanations (pages 20–29).",
+    highlights_ta: [
+      "பக்கம் 1–18: இயல் 7–9 சார்ந்த 100 கடினமான பல்தேர்வு வினாக்கள்",
+      "பக்கம் 19: சுயபயிற்சி OMR விடைத்தாள் (100 வினாக்கள்)",
+      "பக்கம் 20–29: 100 வினாக்களுக்கும் சரியான விடை & விரிவான விளக்கங்கள்",
+      "புறத்திணை, அலகிடுதல், அணி இலக்கணம், திருக்குறள் நுட்ப வினாக்கள்",
+    ],
+    highlights_en: [
+      "Pages 1–18: 100 hard MCQs covering Units 7, 8 & 9",
+      "Page 19: Printable practice OMR answer sheet",
+      "Pages 20–29: Complete answer key & detailed Tamil explanations",
+      "Purathinai, Tamil prosody (Alagiduthal), Ani & Thirukkural MCQs",
+    ],
+  },
+  {
     id: "10th-full-syllabus",
     title_ta: "10-ஆம் வகுப்பு தமிழ் முழுப் பாடப்பகுதி — 100 கடின வினாக்கள்",
     title_en: "10th Tamil Full Syllabus — 100 Hard Group 4 Questions",
@@ -163,7 +193,7 @@ export const ImportantPdfsPage: React.FC = () => {
         </div>
 
         {/* PDF Cards */}
-        <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-6">
+        <div className="grid md:grid-cols-2 gap-6">
           {IMPORTANT_PDFS.map((pdf) => (
             <div
               key={pdf.id}
