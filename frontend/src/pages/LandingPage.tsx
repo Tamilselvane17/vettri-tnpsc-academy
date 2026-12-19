@@ -81,7 +81,7 @@ export const LandingPage: React.FC = () => {
 
             {user ? (
               <Link
-                to={user.role === "admin" ? "/admin/documents" : "/dashboard"}
+                to={user.role === "admin" ? "/admin/dashboard" : "/dashboard"}
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0F2342] text-white text-sm font-semibold hover:bg-[#16325C] transition-colors"
               >
                 {t("என் பலகைக்குச் செல்", "Go to Dashboard")}

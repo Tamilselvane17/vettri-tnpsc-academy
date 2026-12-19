@@ -81,6 +81,12 @@ class QuestionReviewAction(BaseModel):
     review_notes: Optional[str] = None
 
 
+class BulkQuestionReviewRequest(BaseModel):
+    question_ids: list[int] = Field(..., min_length=1, max_length=200)
+    status: VerificationStatus
+    review_notes: Optional[str] = None
+
+
 class QuestionOut(BaseModel):
     id: int
     question_text_ta: str

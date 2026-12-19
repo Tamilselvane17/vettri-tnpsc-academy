@@ -54,6 +54,7 @@ interface DashboardSummary {
   recent_mock_tests: Array<{
     id: number;
     mock_test_id: number;
+    mock_test_title_ta?: string;
     score: number;
     max_score: number;
     accuracy_pct: number;
@@ -226,11 +227,18 @@ export const StudentDashboardPage: React.FC = () => {
                       {summary.recent_mock_tests.map((attempt) => (
                         <li
                           key={attempt.id}
-                          className="flex items-center justify-between text-sm py-1.5 border-b border-slate-100 last:border-0"
+                          className="flex items-center justify-between text-sm py-1.5 border-b border-slate-100 last:border-0 gap-2"
                         >
-                          <span>Mock #{attempt.mock_test_id}</span>
-                          <span className="font-semibold text-teal-700">
-                            {attempt.score} / {attempt.max_score} ({attempt.accuracy_pct}%)
+                          <Link
+                            to={attempt.status === "in_progress" ? `/test/${attempt.mock_test_id}` : `/results/${attempt.id}`}
+                            className="truncate text-[#0F2342] hover:text-teal-700 hover:underline font-medium"
+                          >
+                            {attempt.mock_test_title_ta || `Mock #${attempt.mock_test_id}`}
+                          </Link>
+                          <span className="font-semibold text-teal-700 shrink-0">
+                            {attempt.status === "in_progress"
+                              ? t("தொடர்", "In Progress")
+                              : `${attempt.score} / ${attempt.max_score} (${attempt.accuracy_pct}%)`}
                           </span>
                         </li>
                       ))}

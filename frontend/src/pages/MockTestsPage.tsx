@@ -1,21 +1,38 @@
 import React, { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { ClipboardCheck, Clock, Play, Plus, X } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
+import { ClipboardCheck, Clock, Eye, EyeOff, History, Play, Plus, Trash2, X } from "lucide-react";
 import { apiRequest } from "../api/client";
 import { AppLayout } from "../components/Layout";
 import { useAuth } from "../context/AuthContext";
 import { useLang } from "../context/LanguageContext";
+import type { Textbook } from "../types";
 
 interface MockTestItem {
   id: number;
   title_ta: string;
   description_ta: string | null;
   test_category: string;
+  standard_class: number | null;
+  chapter_id: number | null;
+  exam_year: number | null;
   total_questions: number;
   max_marks: number;
   duration_minutes: number;
   marks_per_question: number;
   negative_marks_per_wrong: number;
+  is_published: boolean;
+}
+
+interface MockAttemptItem {
+  attempt_id: number;
+  mock_test_id: number;
+  mock_test_title_ta: string;
+  status: string;
+  score: number;
+  max_score: number;
+  accuracy_pct: number;
+  time_taken_seconds: number;
+  started_at: string;
 }
 
 export const MockTestsPage: React.FC = () => {
@@ -24,28 +41,54 @@ export const MockTestsPage: React.FC = () => {
   const navigate = useNavigate();
 
   const [tests, setTests] = useState<MockTestItem[]>([]);
+  const [attempts, setAttempts] = useState<MockAttemptItem[]>([]);
+  const [textbooks, setTextbooks] = useState<Textbook[]>([]);
   const [category, setCategory] = useState("all");
   const [showCreate, setShowCreate] = useState(false);
   const [error, setError] = useState("");
 
   const [form, setForm] = useState({
     title_ta: "",
+    description_ta: "",
     test_category: "custom",
+    standard_class: "",
+    chapter_id: "",
+    exam_year: "",
     total_questions: 10,
     duration_minutes: 15,
     marks_per_question: 1.5,
     negative_marks_per_wrong: 0,
   });
 
+  const categoryLabels: Record<string, string> = {
+    all: t("அனைத்தும்", "All"),
+    chapter: t("இயல் வாரியாக", "Chapter-wise"),
+    class: t("வகுப்பு வாரியாக", "Class-wise"),
+    previous_year: t("முந்தைய ஆண்டு", "Previous Year"),
+    subject: t("பிரிவு வாரியாக", "Subject-wise"),
+    full_length: t("முழு நீளத் தேர்வு", "Full Length"),
+    custom: t("தனிப்பயன்", "Custom"),
+  };
+
   const loadTests = async () => {
     const url = category === "all" ? "/mock-tests" : `/mock-tests?test_category=${category}`;
-    const data = await apiRequest<MockTestItem[]>(url);
-    setTests(data);
+    const [testList, attemptList] = await Promise.all([
+      apiRequest<MockTestItem[]>(url),
+      apiRequest<MockAttemptItem[]>("/mock-tests/attempts"),
+    ]);
+    setTests(testList);
+    setAttempts(attemptList);
   };
 
   useEffect(() => {
     loadTests().catch((e) => setError(e instanceof Error ? e.message : "Load failed"));
   }, [category]);
+
+  useEffect(() => {
+    if (user?.role === "admin") {
+      apiRequest<Textbook[]>("/library/textbooks").then(setTextbooks).catch(() => {});
+    }
+  }, [user?.role]);
 
   const handleStartTest = async (testId: number) => {
     setError("");
@@ -70,14 +113,61 @@ export const MockTestsPage: React.FC = () => {
     try {
       await apiRequest("/mock-tests", {
         method: "POST",
-        body: JSON.stringify({ ...form, is_published: true }),
+        body: JSON.stringify({
+          title_ta: form.title_ta,
+          description_ta: form.description_ta || null,
+          test_category: form.test_category,
+          standard_class: form.standard_class ? Number(form.standard_class) : null,
+          chapter_id: form.chapter_id ? Number(form.chapter_id) : null,
+          exam_year: form.exam_year ? Number(form.exam_year) : null,
+          total_questions: form.total_questions,
+          duration_minutes: form.duration_minutes,
+          marks_per_question: form.marks_per_question,
+          negative_marks_per_wrong: form.negative_marks_per_wrong,
+          is_published: true,
+        }),
       });
       setShowCreate(false);
+      setForm({
+        title_ta: "",
+        description_ta: "",
+        test_category: "custom",
+        standard_class: "",
+        chapter_id: "",
+        exam_year: "",
+        total_questions: 10,
+        duration_minutes: 15,
+        marks_per_question: 1.5,
+        negative_marks_per_wrong: 0,
+      });
       await loadTests();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not create mock test");
     }
   };
+
+  const handleTogglePublish = async (testId: number) => {
+    setError("");
+    try {
+      await apiRequest(`/mock-tests/${testId}/toggle-publish`, { method: "PATCH" });
+      await loadTests();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to update publish status");
+    }
+  };
+
+  const handleDeleteTest = async (testId: number) => {
+    if (!window.confirm(t("இந்த மாதிரித் தேர்வை நீக்கவா?", "Delete this mock test?"))) return;
+    setError("");
+    try {
+      await apiRequest(`/mock-tests/${testId}`, { method: "DELETE" });
+      await loadTests();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to delete mock test");
+    }
+  };
+
+  const selectedBook = textbooks.find((b) => String(b.standard_class) === form.standard_class);
 
   return (
     <AppLayout>
@@ -114,7 +204,7 @@ export const MockTestsPage: React.FC = () => {
                   : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-50"
               }`}
             >
-              {cat}
+              {categoryLabels[cat] || cat}
             </button>
           ))}
         </div>
@@ -134,10 +224,38 @@ export const MockTestsPage: React.FC = () => {
             {tests.map((test) => (
               <div key={test.id} className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-col justify-between">
                 <div>
-                  <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-teal-50 text-teal-800 border border-teal-200">
-                    {test.test_category}
-                  </span>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-teal-50 text-teal-800 border border-teal-200">
+                      {categoryLabels[test.test_category] || test.test_category}
+                    </span>
+                    {user?.role === "admin" && (
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => handleTogglePublish(test.id)}
+                          title={test.is_published ? "Unpublish" : "Publish"}
+                          className={`p-1.5 rounded-lg border text-xs cursor-pointer ${
+                            test.is_published
+                              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                              : "border-slate-200 bg-slate-50 text-slate-500"
+                          }`}
+                        >
+                          {test.is_published ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteTest(test.id)}
+                          className="p-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
                   <h3 className="font-bold text-[#0F2342] text-base mt-2.5">{test.title_ta}</h3>
+                  {test.description_ta && (
+                    <p className="text-xs text-slate-500 mt-1">{test.description_ta}</p>
+                  )}
                   <div className="mt-3 grid grid-cols-2 gap-2 text-xs text-slate-600">
                     <span>{test.total_questions} {t("வினாக்கள்", "Questions")}</span>
                     <span>{test.max_marks} {t("மதிப்பெண்", "Marks")}</span>
@@ -161,10 +279,51 @@ export const MockTestsPage: React.FC = () => {
             ))}
           </div>
         )}
+
+        {/* My Mock Test Attempts History */}
+        {attempts.length > 0 && (
+          <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center gap-2">
+              <History className="w-4 h-4 text-teal-700" />
+              <h2 className="font-bold text-[#0F2342] text-base">
+                {t("என் மாதிரித் தேர்வு முயற்சிகள்", "My Mock Test History")}
+              </h2>
+            </div>
+            <div className="divide-y divide-slate-100">
+              {attempts.map((att) => (
+                <div key={att.attempt_id} className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-sm">
+                  <div>
+                    <p className="font-semibold text-[#0F2342]">{att.mock_test_title_ta}</p>
+                    <p className="text-xs text-slate-500">
+                      {att.status === "in_progress"
+                        ? t("நடைபெறுகிறது (தொடரலாம்)", "In Progress")
+                        : `${att.score} / ${att.max_score} (${att.accuracy_pct}%) · ${att.time_taken_seconds}s`}
+                    </p>
+                  </div>
+                  {att.status === "in_progress" ? (
+                    <button
+                      onClick={() => handleStartTest(att.mock_test_id)}
+                      className="px-3.5 py-1.5 rounded-lg bg-amber-600 text-white text-xs font-semibold hover:bg-amber-700 cursor-pointer"
+                    >
+                      {t("தொடர்", "Resume")}
+                    </button>
+                  ) : (
+                    <Link
+                      to={`/results/${att.attempt_id}`}
+                      className="px-3.5 py-1.5 rounded-lg border border-teal-200 text-teal-800 text-xs font-semibold hover:bg-teal-50"
+                    >
+                      {t("முடிவைப் பார்", "View Result")}
+                    </Link>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {showCreate && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4 overflow-y-auto">
           <form onSubmit={handleCreateTest} className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl">
             <div className="flex items-center justify-between">
               <h3 className="font-bold text-[#0F2342]">{t("மாதிரித் தேர்வு கட்டமைப்பு", "Configure Mock Test")}</h3>
@@ -179,9 +338,15 @@ export const MockTestsPage: React.FC = () => {
               onChange={(e) => setForm({ ...form, title_ta: e.target.value })}
               className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm"
             />
+            <input
+              placeholder={t("சுருக்கமான விளக்கம் (விருப்பம்)", "Description (optional)")}
+              value={form.description_ta}
+              onChange={(e) => setForm({ ...form, description_ta: e.target.value })}
+              className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm"
+            />
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs text-slate-600 mb-1">Category</label>
+                <label className="block text-xs text-slate-600 mb-1">{t("வகை", "Category")}</label>
                 <select
                   value={form.test_category}
                   onChange={(e) => setForm({ ...form, test_category: e.target.value })}
@@ -195,6 +360,34 @@ export const MockTestsPage: React.FC = () => {
                   <option value="custom">Custom</option>
                 </select>
               </div>
+              <div>
+                <label className="block text-xs text-slate-600 mb-1">{t("வகுப்பு (விருப்பம்)", "Class Filter")}</label>
+                <select
+                  value={form.standard_class}
+                  onChange={(e) => setForm({ ...form, standard_class: e.target.value, chapter_id: "" })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+                >
+                  <option value="">{t("அனைத்தும்", "Any")}</option>
+                  {[6, 7, 8, 9, 10].map((c) => (
+                    <option key={c} value={c}>{c}-ஆம் வகுப்பு</option>
+                  ))}
+                </select>
+              </div>
+              {selectedBook && selectedBook.chapters.length > 0 && (
+                <div className="col-span-2">
+                  <label className="block text-xs text-slate-600 mb-1">{t("இயல் (விருப்பம்)", "Chapter Filter")}</label>
+                  <select
+                    value={form.chapter_id}
+                    onChange={(e) => setForm({ ...form, chapter_id: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+                  >
+                    <option value="">{t("அனைத்து இயல்கள்", "All Chapters")}</option>
+                    {selectedBook.chapters.map((ch) => (
+                      <option key={ch.id} value={ch.id}>{ch.chapter_number}. {ch.title_ta}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <div>
                 <label className="block text-xs text-slate-600 mb-1">Questions</label>
                 <input
@@ -228,17 +421,17 @@ export const MockTestsPage: React.FC = () => {
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
                 />
               </div>
-            </div>
-            <div>
-              <label className="block text-xs text-slate-600 mb-1">Negative Marks per Wrong Answer</label>
-              <input
-                type="number"
-                step="0.25"
-                min="0"
-                value={form.negative_marks_per_wrong}
-                onChange={(e) => setForm({ ...form, negative_marks_per_wrong: Number(e.target.value) })}
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
-              />
+              <div>
+                <label className="block text-xs text-slate-600 mb-1">Negative Marks</label>
+                <input
+                  type="number"
+                  step="0.25"
+                  min="0"
+                  value={form.negative_marks_per_wrong}
+                  onChange={(e) => setForm({ ...form, negative_marks_per_wrong: Number(e.target.value) })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
             </div>
             <button type="submit" className="w-full py-2.5 rounded-xl bg-teal-700 text-white text-sm font-semibold cursor-pointer">
               {t("தேர்வை வெளியிடு", "Publish Mock Test")}

@@ -30,24 +30,31 @@ interface RevisionItem {
 export const RevisionCentrePage: React.FC = () => {
   const { t } = useLang();
   const [tab, setTab] = useState<"spaced" | "bookmarks" | "flashcards">("spaced");
+  const [dueOnly, setDueOnly] = useState(false);
   const [bookmarks, setBookmarks] = useState<BookmarkItem[]>([]);
   const [revisions, setRevisions] = useState<RevisionItem[]>([]);
-  const [retryFeedback, setRetryFeedback] = useState<Record<number, { is_correct: boolean; explanation_ta: string }>>({});
+  const [retryFeedback, setRetryFeedback] = useState<Record<number, { selected: string; is_correct: boolean; explanation_ta: string }>>({});
   const [cardIndex, setCardIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
+  const [error, setError] = useState("");
 
   const loadData = async () => {
-    const [bms, revs] = await Promise.all([
-      apiRequest<BookmarkItem[]>("/revision/bookmarks"),
-      apiRequest<RevisionItem[]>("/revision/items"),
-    ]);
-    setBookmarks(bms);
-    setRevisions(revs);
+    setError("");
+    try {
+      const [bms, revs] = await Promise.all([
+        apiRequest<BookmarkItem[]>("/revision/bookmarks"),
+        apiRequest<RevisionItem[]>(`/revision/items${dueOnly ? "?due_only=true" : ""}`),
+      ]);
+      setBookmarks(bms);
+      setRevisions(revs);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load revision items");
+    }
   };
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [dueOnly]);
 
   const handleReview = async (id: number, remembered: boolean) => {
     await apiRequest(`/revision/items/${id}/review`, {
@@ -58,15 +65,20 @@ export const RevisionCentrePage: React.FC = () => {
   };
 
   const handleRetryOption = async (id: number, selectedAnswer: string) => {
-    const res = await apiRequest<{ is_correct: boolean; explanation_ta: string }>(
-      `/revision/items/${id}/retry`,
-      {
-        method: "POST",
-        body: JSON.stringify({ selected_answer: selectedAnswer }),
-      }
-    );
-    setRetryFeedback((prev) => ({ ...prev, [id]: res }));
-    await loadData();
+    setError("");
+    try {
+      const res = await apiRequest<{ is_correct: boolean; explanation_ta: string }>(
+        `/revision/items/${id}/retry`,
+        {
+          method: "POST",
+          body: JSON.stringify({ selected_answer: selectedAnswer }),
+        }
+      );
+      setRetryFeedback((prev) => ({ ...prev, [id]: { ...res, selected: selectedAnswer } }));
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Retry failed");
+    }
   };
 
   const handleDeleteBookmark = async (questionId: number) => {
@@ -126,8 +138,32 @@ export const RevisionCentrePage: React.FC = () => {
           </div>
         </div>
 
+        {error && (
+          <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm">
+            {error}
+          </div>
+        )}
+
         {tab === "spaced" && (
           <div className="space-y-3">
+            <div className="flex items-center justify-end gap-2">
+              <button
+                onClick={() => setDueOnly(false)}
+                className={`px-3 py-1 rounded-lg text-xs font-semibold cursor-pointer ${
+                  !dueOnly ? "bg-[#0F2342] text-white" : "bg-white border border-slate-200 text-slate-600"
+                }`}
+              >
+                {t("அனைத்தும்", "All Items")}
+              </button>
+              <button
+                onClick={() => setDueOnly(true)}
+                className={`px-3 py-1 rounded-lg text-xs font-semibold cursor-pointer ${
+                  dueOnly ? "bg-teal-700 text-white" : "bg-white border border-slate-200 text-slate-600"
+                }`}
+              >
+                {t("இன்று திருப்புதல் செய்ய வேண்டியவை", "Due Today")}
+              </button>
+            </div>
             {revisions.length === 0 ? (
               <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">
                 {t("தவறான வினாக்கள் எதுவும் நிலுவையில் இல்லை!", "No revision items yet.")}
@@ -151,15 +187,25 @@ export const RevisionCentrePage: React.FC = () => {
                   <p className="font-bold text-[#0F2342] tamil-leading">{item.question_text_ta}</p>
                   {item.options && item.options.length > 0 && (
                     <div className="grid sm:grid-cols-2 gap-2">
-                      {item.options.map((opt) => (
-                        <button
-                          key={opt.option_label}
-                          onClick={() => handleRetryOption(item.id, opt.option_label)}
-                          className="p-2.5 rounded-xl border border-slate-200 hover:border-teal-600 text-left text-xs text-slate-800 cursor-pointer"
-                        >
-                          <strong>{opt.option_label}.</strong> {opt.option_text_ta}
-                        </button>
-                      ))}
+                      {item.options.map((opt) => {
+                        const fb = retryFeedback[item.id];
+                        const isSelected = fb?.selected === opt.option_label;
+                        return (
+                          <button
+                            key={opt.option_label}
+                            onClick={() => handleRetryOption(item.id, opt.option_label)}
+                            className={`p-2.5 rounded-xl border text-left text-xs cursor-pointer ${
+                              isSelected
+                                ? fb.is_correct
+                                  ? "border-emerald-500 bg-emerald-50 text-emerald-900 font-semibold"
+                                  : "border-rose-400 bg-rose-50 text-rose-900 font-semibold"
+                                : "border-slate-200 hover:border-teal-600 text-slate-800"
+                            }`}
+                          >
+                            <strong>{opt.option_label}.</strong> {opt.option_text_ta}
+                          </button>
+                        );
+                      })}
                     </div>
                   )}
                   {retryFeedback[item.id] && (

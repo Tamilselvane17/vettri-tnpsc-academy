@@ -12,6 +12,7 @@ from app.models.question import Question, QuestionOption, QuestionReport
 from app.models.user import User
 from app.schemas.questions import (
     AIGenerationLogOut,
+    BulkQuestionReviewRequest,
     GenerateQuestionsRequest,
     QuestionCreate,
     QuestionOut,
@@ -223,6 +224,22 @@ def update_question(
     db.commit()
     q = db.scalar(select(Question).options(joinedload(Question.options)).where(Question.id == question_id))
     return _enrich_question_out(db, q)
+
+
+@router.post("/bulk-review")
+def bulk_review_questions(
+    payload: BulkQuestionReviewRequest,
+    admin_user: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    questions = list(db.scalars(select(Question).where(Question.id.in_(payload.question_ids))))
+    for q in questions:
+        q.verification_status = payload.status.value
+        if payload.review_notes is not None:
+            q.review_notes = payload.review_notes
+        q.reviewed_by = admin_user.id
+    db.commit()
+    return {"updated_count": len(questions), "status": payload.status.value}
 
 
 @router.post("/{question_id}/review", response_model=QuestionOut)

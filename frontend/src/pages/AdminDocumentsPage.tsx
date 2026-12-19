@@ -15,7 +15,7 @@ import {
 import { apiRequest, fetchAuthorizedPdfBlobUrl, uploadWithProgress } from "../api/client";
 import { AppLayout } from "../components/Layout";
 import { useLang } from "../context/LanguageContext";
-import type { QuestionPaper, Textbook } from "../types";
+import type { QuestionPaper, Textbook, TextbookChapter } from "../types";
 
 export const AdminDocumentsPage: React.FC = () => {
   const { t } = useLang();
@@ -49,6 +49,8 @@ export const AdminDocumentsPage: React.FC = () => {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewTitle, setPreviewTitle] = useState("");
   const [chapterBookId, setChapterBookId] = useState<number | null>(null);
+  const [editingChapter, setEditingChapter] = useState<TextbookChapter | null>(null);
+  const [processingKey, setProcessingKey] = useState<string | null>(null);
   const [chapterForm, setChapterForm] = useState({
     chapter_number: 1,
     title_ta: "",
@@ -156,11 +158,15 @@ export const AdminDocumentsPage: React.FC = () => {
 
   const handleProcessNow = async (type: "textbooks" | "question-papers", id: number) => {
     setError("");
+    const key = `${type}-${id}`;
+    setProcessingKey(key);
     try {
       await apiRequest(`/library/${type}/${id}/process`, { method: "POST" });
       await loadDocuments();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Processing failed");
+    } finally {
+      setProcessingKey(null);
     }
   };
 
@@ -201,16 +207,37 @@ export const AdminDocumentsPage: React.FC = () => {
   const handleAddChapter = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!chapterBookId) return;
+    setError("");
     try {
-      await apiRequest(`/library/textbooks/${chapterBookId}/chapters`, {
-        method: "POST",
-        body: JSON.stringify(chapterForm),
-      });
-      setChapterBookId(null);
+      if (editingChapter) {
+        await apiRequest(`/library/chapters/${editingChapter.id}`, {
+          method: "PATCH",
+          body: JSON.stringify(chapterForm),
+        });
+        setEditingChapter(null);
+        setStatusMsg(t("இயல் புதுப்பிக்கப்பட்டது.", "Chapter updated."));
+      } else {
+        await apiRequest(`/library/textbooks/${chapterBookId}/chapters`, {
+          method: "POST",
+          body: JSON.stringify(chapterForm),
+        });
+        setStatusMsg(t("புதிய இயல் சேர்க்கப்பட்டது.", "Chapter added."));
+      }
       setChapterForm({ chapter_number: 1, title_ta: "", start_page: 1, end_page: 10 });
       await loadDocuments();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to add chapter");
+      setError(err instanceof Error ? err.message : "Failed to save chapter");
+    }
+  };
+
+  const handleDeleteChapter = async (chapterId: number) => {
+    if (!window.confirm(t("இந்த இயலை நீக்கவா?", "Delete this chapter?"))) return;
+    setError("");
+    try {
+      await apiRequest(`/library/chapters/${chapterId}`, { method: "DELETE" });
+      await loadDocuments();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to delete chapter");
     }
   };
 
@@ -337,7 +364,7 @@ export const AdminDocumentsPage: React.FC = () => {
           </div>
 
           {activeTab === "textbooks" ? (
-            <div className="grid sm:grid-cols-4 gap-4">
+            <div className="grid sm:grid-cols-5 gap-4">
               <div className="sm:col-span-2">
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
                   {t("பாடநூல் தலைப்பு (தமிழில்)", "Textbook Title (Tamil)")}
@@ -369,12 +396,24 @@ export const AdminDocumentsPage: React.FC = () => {
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  {t("பருவம் / ஆண்டு", "Term / Academic Year")}
+                  {t("பருவம்", "Term")}
                 </label>
                 <input
                   type="text"
                   value={term}
                   onChange={(e) => setTerm(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  {t("கல்வி ஆண்டு", "Academic Year")}
+                </label>
+                <input
+                  type="text"
+                  value={academicYear}
+                  onChange={(e) => setAcademicYear(e.target.value)}
+                  placeholder="2025-2026"
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
                 />
               </div>
@@ -516,17 +555,27 @@ export const AdminDocumentsPage: React.FC = () => {
                         </button>
                       )}
                       <button
-                        onClick={() => setChapterBookId(book.id)}
+                        onClick={() => {
+                          setChapterBookId(book.id);
+                          setEditingChapter(null);
+                          setChapterForm({
+                            chapter_number: book.chapters.length + 1,
+                            title_ta: "",
+                            start_page: 1,
+                            end_page: Math.max(1, book.total_pages || 10),
+                          });
+                        }}
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
                       >
                         <Plus className="w-3.5 h-3.5" />
-                        {t("இயல் சேர்", "Add Chapter")}
+                        {t("இயல்கள்", "Chapters")} ({book.chapters.length})
                       </button>
                       <button
+                        disabled={processingKey === `textbooks-${book.id}`}
                         onClick={() => handleProcessNow("textbooks", book.id)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-teal-200 text-xs font-semibold text-teal-800 hover:bg-teal-50 cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-teal-200 text-xs font-semibold text-teal-800 hover:bg-teal-50 disabled:opacity-50 cursor-pointer"
                       >
-                        <RefreshCw className="w-3.5 h-3.5" />
+                        <RefreshCw className={`w-3.5 h-3.5 ${processingKey === `textbooks-${book.id}` ? "animate-spin" : ""}`} />
                         {t("மீண்டும் செயலாக்கு", "Re-process")}
                       </button>
                       <button
@@ -592,10 +641,11 @@ export const AdminDocumentsPage: React.FC = () => {
                         </button>
                       )}
                       <button
+                        disabled={processingKey === `question-papers-${paper.id}`}
                         onClick={() => handleProcessNow("question-papers", paper.id)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-teal-200 text-xs font-semibold text-teal-800 hover:bg-teal-50 cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-teal-200 text-xs font-semibold text-teal-800 hover:bg-teal-50 disabled:opacity-50 cursor-pointer"
                       >
-                        <RefreshCw className="w-3.5 h-3.5" />
+                        <RefreshCw className={`w-3.5 h-3.5 ${processingKey === `question-papers-${paper.id}` ? "animate-spin" : ""}`} />
                         {t("மீண்டும் செயலாக்கு", "Re-process")}
                       </button>
                       <button
@@ -614,66 +664,137 @@ export const AdminDocumentsPage: React.FC = () => {
         )}
       </div>
 
-      {/* Add Chapter Modal */}
+      {/* Chapter Management Modal */}
       {chapterBookId !== null && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
-          <form onSubmit={handleAddChapter} className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-xl max-h-[90vh] flex flex-col">
             <div className="flex items-center justify-between">
-              <h3 className="font-bold text-[#0F2342]">{t("இயல் சேர்க்கவும்", "Add Textbook Chapter")}</h3>
-              <button type="button" onClick={() => setChapterBookId(null)} className="cursor-pointer">
+              <h3 className="font-bold text-[#0F2342]">
+                {editingChapter ? t("இயல் திருத்து", "Edit Chapter") : t("இயல்கள் மேலாண்மை", "Manage Textbook Chapters")}
+              </h3>
+              <button
+                type="button"
+                onClick={() => {
+                  setChapterBookId(null);
+                  setEditingChapter(null);
+                }}
+                className="cursor-pointer"
+              >
                 <X className="w-5 h-5 text-slate-400" />
               </button>
             </div>
-            <div className="grid grid-cols-3 gap-3">
+
+            {(() => {
+              const activeBook = textbooks.find((b) => b.id === chapterBookId);
+              if (!activeBook || activeBook.chapters.length === 0) return null;
+              return (
+                <div className="max-h-48 overflow-y-auto border border-slate-200 rounded-xl divide-y divide-slate-100">
+                  {activeBook.chapters.map((ch) => (
+                    <div key={ch.id} className="px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-[#0F2342] truncate">
+                          {ch.chapter_number}. {ch.title_ta}
+                        </p>
+                        <p className="text-slate-500">
+                          {t("பக்கம்", "Pages")} {ch.start_page}–{ch.end_page}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingChapter(ch);
+                            setChapterForm({
+                              chapter_number: ch.chapter_number,
+                              title_ta: ch.title_ta,
+                              start_page: ch.start_page,
+                              end_page: ch.end_page,
+                            });
+                          }}
+                          className="px-2 py-1 rounded border border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer"
+                        >
+                          {t("திருத்து", "Edit")}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteChapter(ch.id)}
+                          className="p-1 rounded border border-rose-200 text-rose-600 hover:bg-rose-50 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
+
+            <form onSubmit={handleAddChapter} className="space-y-3 pt-2 border-t border-slate-100">
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">{t("இயல் எண்", "No.")}</label>
+                  <input
+                    type="number"
+                    min={1}
+                    required
+                    value={chapterForm.chapter_number}
+                    onChange={(e) => setChapterForm({ ...chapterForm, chapter_number: Number(e.target.value) })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">{t("தொடக்க பக்கம்", "Start Page")}</label>
+                  <input
+                    type="number"
+                    min={1}
+                    required
+                    value={chapterForm.start_page}
+                    onChange={(e) => setChapterForm({ ...chapterForm, start_page: Number(e.target.value) })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">{t("முடிவு பக்கம்", "End Page")}</label>
+                  <input
+                    type="number"
+                    min={1}
+                    required
+                    value={chapterForm.end_page}
+                    onChange={(e) => setChapterForm({ ...chapterForm, end_page: Number(e.target.value) })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
+              </div>
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">{t("இயல் எண்", "No.")}</label>
+                <label className="block text-xs font-medium text-slate-600 mb-1">{t("இயல் தலைப்பு", "Chapter Title")}</label>
                 <input
-                  type="number"
-                  min={1}
+                  type="text"
                   required
-                  value={chapterForm.chapter_number}
-                  onChange={(e) => setChapterForm({ ...chapterForm, chapter_number: Number(e.target.value) })}
+                  value={chapterForm.title_ta}
+                  onChange={(e) => setChapterForm({ ...chapterForm, title_ta: e.target.value })}
+                  placeholder="எ.கா: மொழி - இன்பத்தமிழ்"
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
                 />
               </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">{t("தொடக்க பக்கம்", "Start Page")}</label>
-                <input
-                  type="number"
-                  min={1}
-                  required
-                  value={chapterForm.start_page}
-                  onChange={(e) => setChapterForm({ ...chapterForm, start_page: Number(e.target.value) })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
-                />
+              <div className="flex gap-2">
+                {editingChapter && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingChapter(null);
+                      setChapterForm({ chapter_number: 1, title_ta: "", start_page: 1, end_page: 10 });
+                    }}
+                    className="px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold cursor-pointer"
+                  >
+                    {t("ரத்து", "Cancel")}
+                  </button>
+                )}
+                <button type="submit" className="flex-1 py-2.5 rounded-xl bg-[#0F2342] text-white text-sm font-semibold cursor-pointer">
+                  {editingChapter ? t("இயலைப் புதுப்பி", "Update Chapter") : t("புதிய இயல் சேர்", "Add Chapter")}
+                </button>
               </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">{t("முடிவு பக்கம்", "End Page")}</label>
-                <input
-                  type="number"
-                  min={1}
-                  required
-                  value={chapterForm.end_page}
-                  onChange={(e) => setChapterForm({ ...chapterForm, end_page: Number(e.target.value) })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
-                />
-              </div>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">{t("இயல் தலைப்பு", "Chapter Title")}</label>
-              <input
-                type="text"
-                required
-                value={chapterForm.title_ta}
-                onChange={(e) => setChapterForm({ ...chapterForm, title_ta: e.target.value })}
-                placeholder="எ.கா: மொழி - இன்பத்தமிழ்"
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
-              />
-            </div>
-            <button type="submit" className="w-full py-2.5 rounded-xl bg-[#0F2342] text-white text-sm font-semibold cursor-pointer">
-              {t("சேமி", "Save Chapter")}
-            </button>
-          </form>
+            </form>
+          </div>
         </div>
       )}
 

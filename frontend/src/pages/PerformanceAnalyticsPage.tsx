@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { LineChart as LineIcon, Sparkles, TrendingDown, TrendingUp } from "lucide-react";
+import { Link } from "react-router-dom";
+import { AlertCircle, LineChart as LineIcon, RotateCcw, Sparkles, TrendingDown, TrendingUp } from "lucide-react";
 import {
   Bar,
   BarChart,
@@ -31,9 +32,12 @@ interface AnalyticsData {
 export const PerformanceAnalyticsPage: React.FC = () => {
   const { t } = useLang();
   const [data, setData] = useState<AnalyticsData | null>(null);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    apiRequest<AnalyticsData>("/analytics/performance").then(setData);
+    apiRequest<AnalyticsData>("/analytics/performance")
+      .then(setData)
+      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load analytics"));
   }, []);
 
   return (
@@ -52,8 +56,15 @@ export const PerformanceAnalyticsPage: React.FC = () => {
           </p>
         </div>
 
+        {error && (
+          <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{error}</span>
+          </div>
+        )}
+
         {!data ? (
-          <div className="h-40 bg-white rounded-2xl border border-slate-200 animate-pulse" />
+          !error ? <div className="h-40 bg-white rounded-2xl border border-slate-200 animate-pulse" /> : null
         ) : (
           <>
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -167,6 +178,30 @@ export const PerformanceAnalyticsPage: React.FC = () => {
                 )}
               </div>
             </div>
+            {/* Repeatedly Wrong Questions */}
+            {data.repeatedly_wrong_questions.length > 0 && (
+              <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-bold text-[#0F2342] text-sm flex items-center gap-2">
+                    <RotateCcw className="w-4 h-4 text-rose-600" />
+                    {t("மீண்டும் மீண்டும் தவறான வினாக்கள்", "Repeatedly Missed Questions")}
+                  </h3>
+                  <Link to="/revision" className="text-xs font-semibold text-teal-700 hover:underline">
+                    {t("திருப்புதல் மையத்தில் பயிற்சி செய் →", "Practice in Revision Centre →")}
+                  </Link>
+                </div>
+                <div className="divide-y divide-slate-100">
+                  {data.repeatedly_wrong_questions.map((item) => (
+                    <div key={item.question_id} className="py-2.5 flex items-start justify-between gap-3 text-sm">
+                      <p className="text-slate-800 tamil-leading">{item.question_text_ta}</p>
+                      <span className="px-2 py-0.5 rounded bg-rose-50 text-rose-700 text-xs font-semibold shrink-0">
+                        {item.wrong_count}x
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </>
         )}
       </div>

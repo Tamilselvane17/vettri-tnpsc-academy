@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, BookOpen, ChevronLeft, ChevronRight, Search, Sparkles } from "lucide-react";
 import { apiRequest } from "../api/client";
 import { AppLayout } from "../components/Layout";
@@ -28,6 +28,8 @@ interface ReaderData {
 
 export const BookReaderPage: React.FC = () => {
   const { docType, docId } = useParams();
+  const [searchParams] = useSearchParams();
+  const initialPageParam = Number(searchParams.get("page") || "0");
   const { t } = useLang();
   const [data, setData] = useState<ReaderData | null>(null);
   const [currentIdx, setCurrentIdx] = useState(0);
@@ -46,11 +48,16 @@ export const BookReaderPage: React.FC = () => {
     apiRequest<ReaderData>(endpoint)
       .then((res) => {
         setData(res);
-        setCurrentIdx(0);
+        if (initialPageParam > 0 && res.pages.length > 0) {
+          const foundIdx = res.pages.findIndex((p) => p.page_number >= initialPageParam);
+          setCurrentIdx(foundIdx !== -1 ? foundIdx : 0);
+        } else {
+          setCurrentIdx(0);
+        }
       })
       .catch((err) => setError(err instanceof Error ? err.message : "Failed to load book reader"))
       .finally(() => setLoading(false));
-  }, [docType, docId]);
+  }, [docType, docId, initialPageParam]);
 
   const visiblePages = useMemo(() => {
     if (!data) return [];

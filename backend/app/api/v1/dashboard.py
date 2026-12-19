@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
 from app.db.session import get_db
-from app.models.assessment import TestAttempt
+from app.models.assessment import MockTest, TestAttempt
 from app.models.learning import DailyProgress
 from app.models.library import Textbook, TextbookChapter
 from app.models.user import StudentProfile, User
@@ -93,14 +93,13 @@ def get_dashboard_summary(
             }
         )
 
-    recent_attempts = list(
-        db.scalars(
-            select(TestAttempt)
-            .where(TestAttempt.user_id == current_user.id)
-            .order_by(TestAttempt.started_at.desc())
-            .limit(5)
-        )
-    )
+    recent_attempts = db.execute(
+        select(TestAttempt, MockTest.title_ta)
+        .join(MockTest, MockTest.id == TestAttempt.mock_test_id)
+        .where(TestAttempt.user_id == current_user.id)
+        .order_by(TestAttempt.started_at.desc())
+        .limit(5)
+    ).all()
 
     return {
         "target_exam": profile.target_exam if profile else "TNPSC Group IV",
@@ -121,11 +120,12 @@ def get_dashboard_summary(
             {
                 "id": attempt.id,
                 "mock_test_id": attempt.mock_test_id,
+                "mock_test_title_ta": title_ta,
                 "score": attempt.score,
                 "max_score": attempt.max_score,
                 "accuracy_pct": attempt.accuracy_pct,
                 "status": attempt.status,
             }
-            for attempt in recent_attempts
+            for attempt, title_ta in recent_attempts
         ],
     }

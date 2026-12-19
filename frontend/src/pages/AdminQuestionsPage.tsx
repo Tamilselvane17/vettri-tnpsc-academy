@@ -3,7 +3,9 @@ import {
   AlertCircle,
   BrainCircuit,
   Check,
+  CheckCheck,
   CheckCircle2,
+  History,
   Plus,
   Sparkles,
   Trash2,
@@ -30,6 +32,8 @@ interface QuestionItem {
   question_format: string;
   correct_answer: string;
   explanation_ta: string;
+  textbook_id: number | null;
+  chapter_id: number | null;
   standard_class: number | null;
   page_number: number | null;
   is_ai_generated: boolean;
@@ -49,10 +53,27 @@ interface ReportItem {
   created_at: string;
 }
 
+interface GenerationLogItem {
+  id: number;
+  category: string;
+  difficulty: string;
+  question_format: string;
+  requested_count: number;
+  generated_count: number;
+  flagged_for_review_count: number;
+  model_name: string;
+  status: string;
+  error_message: string | null;
+  duration_ms: number | null;
+  created_at: string;
+}
+
 export const AdminQuestionsPage: React.FC = () => {
   const { t } = useLang();
   const [questions, setQuestions] = useState<QuestionItem[]>([]);
   const [reports, setReports] = useState<ReportItem[]>([]);
+  const [logs, setLogs] = useState<GenerationLogItem[]>([]);
+  const [showLogs, setShowLogs] = useState(false);
   const [textbooks, setTextbooks] = useState<Textbook[]>([]);
   const [papers, setPapers] = useState<QuestionPaper[]>([]);
   const [statusFilter, setStatusFilter] = useState("all");
@@ -65,6 +86,7 @@ export const AdminQuestionsPage: React.FC = () => {
   const [genForm, setGenForm] = useState({
     sourceKind: "textbook" as "textbook" | "question_paper",
     textbook_id: "",
+    chapter_id: "",
     question_paper_id: "",
     topic_query: "",
     category: "literature",
@@ -78,6 +100,8 @@ export const AdminQuestionsPage: React.FC = () => {
     category: "grammar",
     difficulty: "medium",
     question_format: "mcq",
+    textbook_id: "",
+    chapter_id: "",
     standard_class: 6,
     page_number: 1,
     correct_answer: "A",
@@ -91,21 +115,26 @@ export const AdminQuestionsPage: React.FC = () => {
   const loadAll = async () => {
     const qUrl =
       statusFilter === "all" ? "/questions" : `/questions?verification_status=${statusFilter}`;
-    const [qs, reps, bks, pps] = await Promise.all([
+    const [qs, reps, bks, pps, genLogs] = await Promise.all([
       apiRequest<QuestionItem[]>(qUrl),
       apiRequest<ReportItem[]>("/questions/reports/list"),
       apiRequest<Textbook[]>("/library/textbooks"),
       apiRequest<QuestionPaper[]>("/library/question-papers"),
+      apiRequest<GenerationLogItem[]>("/questions/generation-logs"),
     ]);
     setQuestions(qs);
     setReports(reps);
     setTextbooks(bks);
     setPapers(pps);
+    setLogs(genLogs);
   };
 
   useEffect(() => {
     loadAll().catch((e) => setError(e instanceof Error ? e.message : "Load failed"));
   }, [statusFilter]);
+
+  const selectedGenBook = textbooks.find((b) => String(b.id) === genForm.textbook_id);
+  const selectedManualBook = textbooks.find((b) => String(b.id) === manualForm.textbook_id);
 
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -117,6 +146,10 @@ export const AdminQuestionsPage: React.FC = () => {
         textbook_id:
           genForm.sourceKind === "textbook" && genForm.textbook_id
             ? Number(genForm.textbook_id)
+            : null,
+        chapter_id:
+          genForm.sourceKind === "textbook" && genForm.chapter_id
+            ? Number(genForm.chapter_id)
             : null,
         question_paper_id:
           genForm.sourceKind === "question_paper" && genForm.question_paper_id
@@ -157,6 +190,8 @@ export const AdminQuestionsPage: React.FC = () => {
           category: manualForm.category,
           difficulty: manualForm.difficulty,
           question_format: manualForm.question_format,
+          textbook_id: manualForm.textbook_id ? Number(manualForm.textbook_id) : null,
+          chapter_id: manualForm.chapter_id ? Number(manualForm.chapter_id) : null,
           standard_class: manualForm.standard_class,
           page_number: manualForm.page_number,
           correct_answer: manualForm.correct_answer,
@@ -171,6 +206,22 @@ export const AdminQuestionsPage: React.FC = () => {
         }),
       });
       setShowManualModal(false);
+      setManualForm({
+        question_text_ta: "",
+        category: "grammar",
+        difficulty: "medium",
+        question_format: "mcq",
+        textbook_id: "",
+        chapter_id: "",
+        standard_class: 6,
+        page_number: 1,
+        correct_answer: "A",
+        explanation_ta: "",
+        optA: "",
+        optB: "",
+        optC: "",
+        optD: "",
+      });
       setMsg(t("புதிய வினா சேர்க்கப்பட்டு வெளியிடப்பட்டது.", "Question added and published."));
       await loadAll();
     } catch (err) {
@@ -179,44 +230,98 @@ export const AdminQuestionsPage: React.FC = () => {
   };
 
   const handleReview = async (id: number, statusValue: "published" | "rejected" | "approved") => {
-    await apiRequest(`/questions/${id}/review`, {
-      method: "POST",
-      body: JSON.stringify({ status: statusValue }),
-    });
-    await loadAll();
+    setError("");
+    try {
+      await apiRequest(`/questions/${id}/review`, {
+        method: "POST",
+        body: JSON.stringify({ status: statusValue }),
+      });
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Review action failed");
+    }
+  };
+
+  const handleBulkPublishPending = async () => {
+    const pendingIds = questions
+      .filter((q) => q.verification_status === "pending_review")
+      .map((q) => q.id);
+    if (pendingIds.length === 0) return;
+    setError("");
+    try {
+      const res = await apiRequest<{ updated_count: number }>("/questions/bulk-review", {
+        method: "POST",
+        body: JSON.stringify({ question_ids: pendingIds, status: "published" }),
+      });
+      setMsg(t(`${res.updated_count} வினாக்கள் வெளியிடப்பட்டன.`, `${res.updated_count} questions published.`));
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Bulk publish failed");
+    }
   };
 
   const handleDelete = async (id: number) => {
-    await apiRequest(`/questions/${id}`, { method: "DELETE" });
-    await loadAll();
+    if (!window.confirm(t("இந்த வினாவை நீக்கவா?", "Delete this question?"))) return;
+    setError("");
+    try {
+      await apiRequest(`/questions/${id}`, { method: "DELETE" });
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Delete failed");
+    }
   };
 
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingQ) return;
-    await apiRequest(`/questions/${editingQ.id}`, {
-      method: "PATCH",
-      body: JSON.stringify({
-        question_text_ta: editingQ.question_text_ta,
-        correct_answer: editingQ.correct_answer,
-        explanation_ta: editingQ.explanation_ta,
-        difficulty: editingQ.difficulty,
-        category: editingQ.category,
-        page_number: editingQ.page_number,
-      }),
-    });
-    setEditingQ(null);
-    setMsg(t("வினா திருத்தப்பட்டுச் சேமிக்கப்பட்டது.", "Question updated."));
-    await loadAll();
+    setError("");
+    try {
+      const normalizedAns = editingQ.correct_answer.trim().toUpperCase();
+      const updatedOptions =
+        editingQ.options.length > 0
+          ? editingQ.options.map((opt, idx) => ({
+              option_label: opt.option_label,
+              option_text_ta: opt.option_text_ta,
+              is_correct: opt.option_label.trim().toUpperCase() === normalizedAns,
+              display_order: opt.display_order || idx + 1,
+            }))
+          : undefined;
+
+      await apiRequest(`/questions/${editingQ.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          question_text_ta: editingQ.question_text_ta,
+          correct_answer: editingQ.correct_answer,
+          explanation_ta: editingQ.explanation_ta,
+          difficulty: editingQ.difficulty,
+          category: editingQ.category,
+          chapter_id: editingQ.chapter_id,
+          page_number: editingQ.page_number,
+          options: updatedOptions,
+        }),
+      });
+      setEditingQ(null);
+      setMsg(t("வினா திருத்தப்பட்டுச் சேமிக்கப்பட்டது.", "Question updated."));
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Update failed");
+    }
   };
 
   const handleResolveReport = async (id: number, statusVal: "resolved" | "dismissed") => {
-    await apiRequest(`/questions/reports/${id}/resolve`, {
-      method: "POST",
-      body: JSON.stringify({ status: statusVal }),
-    });
-    await loadAll();
+    setError("");
+    try {
+      await apiRequest(`/questions/reports/${id}/resolve`, {
+        method: "POST",
+        body: JSON.stringify({ status: statusVal }),
+      });
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Resolve report failed");
+    }
   };
+
+  const pendingCount = questions.filter((q) => q.verification_status === "pending_review").length;
 
   return (
     <AppLayout>
@@ -234,13 +339,23 @@ export const AdminQuestionsPage: React.FC = () => {
               )}
             </p>
           </div>
-          <button
-            onClick={() => setShowManualModal(true)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0F2342] text-white text-sm font-semibold hover:bg-[#16325C] cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            {t("புதிய வினா சேர்", "Add Question Manually")}
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setShowLogs(!showLogs)}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-slate-700 text-sm font-semibold hover:bg-slate-50 cursor-pointer"
+            >
+              <History className="w-4 h-4 text-teal-700" />
+              {t("AI பதிவுகள்", "AI Logs")} ({logs.length})
+            </button>
+            <button
+              onClick={() => setShowManualModal(true)}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0F2342] text-white text-sm font-semibold hover:bg-[#16325C] cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              {t("புதிய வினா சேர்", "Add Question Manually")}
+            </button>
+          </div>
         </div>
 
         {error && (
@@ -256,6 +371,53 @@ export const AdminQuestionsPage: React.FC = () => {
           </div>
         )}
 
+        {/* AI Generation Logs Drawer */}
+        {showLogs && (
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+            <h2 className="font-bold text-[#0F2342] text-sm">
+              {t("சமீபத்திய AI வினா உருவாக்கப் பதிவுகள்", "Recent AI Generation Logs")}
+            </h2>
+            {logs.length === 0 ? (
+              <p className="text-xs text-slate-500">{t("பதிவுகள் இல்லை.", "No AI generation runs recorded yet.")}</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-slate-50 text-slate-600 uppercase">
+                    <tr>
+                      <th className="px-3 py-2">ID</th>
+                      <th className="px-3 py-2">{t("பிரிவு", "Category")}</th>
+                      <th className="px-3 py-2">{t("மாதிரி", "Model")}</th>
+                      <th className="px-3 py-2">{t("உருவாக்கியவை", "Generated")}</th>
+                      <th className="px-3 py-2">{t("நிலை", "Status")}</th>
+                      <th className="px-3 py-2">{t("நேரம்", "Duration")}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {logs.map((lg) => (
+                      <tr key={lg.id}>
+                        <td className="px-3 py-2">#{lg.id}</td>
+                        <td className="px-3 py-2">{lg.category} · {lg.difficulty}</td>
+                        <td className="px-3 py-2 font-mono">{lg.model_name}</td>
+                        <td className="px-3 py-2">
+                          {lg.generated_count}/{lg.requested_count} (flagged: {lg.flagged_for_review_count})
+                        </td>
+                        <td className="px-3 py-2">
+                          <span className={`px-2 py-0.5 rounded font-semibold ${
+                            lg.status === "completed" ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"
+                          }`}>
+                            {lg.status}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2">{lg.duration_ms ? `${(lg.duration_ms / 1000).toFixed(1)}s` : "-"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* AI Question Generator Form */}
         <form onSubmit={handleGenerate} className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-4">
           <h2 className="font-bold text-[#0F2342] flex items-center gap-2 text-base">
@@ -263,14 +425,20 @@ export const AdminQuestionsPage: React.FC = () => {
             {t("ஆதார அடிப்படையிலான AI வினா உருவாக்கம் (RAG)", "Grounded AI Question Generation")}
           </h2>
 
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-4">
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">
                 {t("ஆதார வகை", "Source Type")}
               </label>
               <select
                 value={genForm.sourceKind}
-                onChange={(e) => setGenForm({ ...genForm, sourceKind: e.target.value as "textbook" | "question_paper" })}
+                onChange={(e) =>
+                  setGenForm({
+                    ...genForm,
+                    sourceKind: e.target.value as "textbook" | "question_paper",
+                    chapter_id: "",
+                  })
+                }
                 className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
               >
                 <option value="textbook">{t("தமிழ் பாடநூல்", "Textbook")}</option>
@@ -285,7 +453,7 @@ export const AdminQuestionsPage: React.FC = () => {
               {genForm.sourceKind === "textbook" ? (
                 <select
                   value={genForm.textbook_id}
-                  onChange={(e) => setGenForm({ ...genForm, textbook_id: e.target.value })}
+                  onChange={(e) => setGenForm({ ...genForm, textbook_id: e.target.value, chapter_id: "" })}
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
                 >
                   <option value="">{t("அனைத்து பாடநூல்கள்", "All Processed Textbooks")}</option>
@@ -309,6 +477,25 @@ export const AdminQuestionsPage: React.FC = () => {
                   ))}
                 </select>
               )}
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">
+                {t("இயல் (விருப்பம்)", "Chapter (Optional)")}
+              </label>
+              <select
+                disabled={genForm.sourceKind !== "textbook" || !selectedGenBook}
+                value={genForm.chapter_id}
+                onChange={(e) => setGenForm({ ...genForm, chapter_id: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white disabled:bg-slate-50"
+              >
+                <option value="">{t("அனைத்து இயல்கள்", "All Chapters")}</option>
+                {(selectedGenBook?.chapters || []).map((ch) => (
+                  <option key={ch.id} value={ch.id}>
+                    {ch.chapter_number}. {ch.title_ta}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div>
@@ -386,16 +573,28 @@ export const AdminQuestionsPage: React.FC = () => {
             <h2 className="font-bold text-[#0F2342] text-base">
               {t(`வினா வங்கி (${questions.length})`, `Question Bank (${questions.length})`)}
             </h2>
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
-            >
-              <option value="all">{t("அனைத்து நிலைகள்", "All Statuses")}</option>
-              <option value="pending_review">{t("மதிப்பாய்வுக்கு நிலுவை", "Pending Review")}</option>
-              <option value="published">{t("வெளியிடப்பட்டது", "Published")}</option>
-              <option value="rejected">{t("நிராகரிக்கப்பட்டது", "Rejected")}</option>
-            </select>
+            <div className="flex flex-wrap items-center gap-2">
+              {pendingCount > 0 && (
+                <button
+                  type="button"
+                  onClick={handleBulkPublishPending}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800 cursor-pointer"
+                >
+                  <CheckCheck className="w-3.5 h-3.5" />
+                  {t(`நிலுவை அனைத்தையும் வெளியிடு (${pendingCount})`, `Approve & Publish All (${pendingCount})`)}
+                </button>
+              )}
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+              >
+                <option value="all">{t("அனைத்து நிலைகள்", "All Statuses")}</option>
+                <option value="pending_review">{t("மதிப்பாய்வுக்கு நிலுவை", "Pending Review")}</option>
+                <option value="published">{t("வெளியிடப்பட்டது", "Published")}</option>
+                <option value="rejected">{t("நிராகரிக்கப்பட்டது", "Rejected")}</option>
+              </select>
+            </div>
           </div>
 
           <div className="divide-y divide-slate-200">
@@ -423,7 +622,9 @@ export const AdminQuestionsPage: React.FC = () => {
                     </span>
                     {q.source_title_ta && (
                       <span className="text-teal-800 font-medium">
-                        {q.source_title_ta} {q.page_number ? `(ப. ${q.page_number})` : ""}
+                        {q.source_title_ta}
+                        {q.chapter_title_ta ? ` · ${q.chapter_title_ta}` : ""}
+                        {q.page_number ? ` (ப. ${q.page_number})` : ""}
                       </span>
                     )}
                     {q.review_notes && <span className="text-amber-700">· {q.review_notes}</span>}
@@ -546,7 +747,7 @@ export const AdminQuestionsPage: React.FC = () => {
               placeholder={t("வினாவைத் தமிழில் உள்ளிடவும்...", "Question in Tamil...")}
               className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
             />
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               <select
                 value={manualForm.category}
                 onChange={(e) => setManualForm({ ...manualForm, category: e.target.value })}
@@ -556,8 +757,18 @@ export const AdminQuestionsPage: React.FC = () => {
                 <option value="literature">Literature</option>
                 <option value="authors_works">Authors & Works</option>
                 <option value="tamil_history">Tamil History</option>
+                <option value="literary_concepts">Literary Concepts</option>
                 <option value="vocabulary">Vocabulary</option>
                 <option value="previous_year">Previous Year</option>
+              </select>
+              <select
+                value={manualForm.difficulty}
+                onChange={(e) => setManualForm({ ...manualForm, difficulty: e.target.value })}
+                className="px-2.5 py-2 rounded-xl border border-slate-300 text-xs bg-white"
+              >
+                <option value="easy">Easy</option>
+                <option value="medium">Medium</option>
+                <option value="hard">Hard</option>
               </select>
               <select
                 value={manualForm.standard_class}
@@ -578,6 +789,45 @@ export const AdminQuestionsPage: React.FC = () => {
                 <option value="C">Correct: C</option>
                 <option value="D">Correct: D</option>
               </select>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <select
+                value={manualForm.textbook_id}
+                onChange={(e) => {
+                  const bk = textbooks.find((b) => String(b.id) === e.target.value);
+                  setManualForm({
+                    ...manualForm,
+                    textbook_id: e.target.value,
+                    chapter_id: "",
+                    standard_class: bk ? bk.standard_class : manualForm.standard_class,
+                  });
+                }}
+                className="px-2.5 py-2 rounded-xl border border-slate-300 text-xs bg-white"
+              >
+                <option value="">{t("பாடநூல் (விருப்பம்)", "Textbook (Optional)")}</option>
+                {textbooks.map((b) => (
+                  <option key={b.id} value={b.id}>{b.standard_class}th - {b.title_ta}</option>
+                ))}
+              </select>
+              <select
+                disabled={!selectedManualBook}
+                value={manualForm.chapter_id}
+                onChange={(e) => setManualForm({ ...manualForm, chapter_id: e.target.value })}
+                className="px-2.5 py-2 rounded-xl border border-slate-300 text-xs bg-white disabled:bg-slate-50"
+              >
+                <option value="">{t("இயல் (விருப்பம்)", "Chapter (Optional)")}</option>
+                {(selectedManualBook?.chapters || []).map((ch) => (
+                  <option key={ch.id} value={ch.id}>{ch.chapter_number}. {ch.title_ta}</option>
+                ))}
+              </select>
+              <input
+                type="number"
+                min={1}
+                value={manualForm.page_number}
+                onChange={(e) => setManualForm({ ...manualForm, page_number: Number(e.target.value) })}
+                placeholder={t("பக்க எண்", "Page No.")}
+                className="px-3 py-2 rounded-xl border border-slate-300 text-xs"
+              />
             </div>
             <div className="grid grid-cols-2 gap-2">
               <input required placeholder="Option A" value={manualForm.optA} onChange={(e) => setManualForm({ ...manualForm, optA: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
@@ -602,7 +852,7 @@ export const AdminQuestionsPage: React.FC = () => {
 
       {/* Edit Question Modal */}
       {editingQ && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4 overflow-y-auto">
           <form onSubmit={handleSaveEdit} className="bg-white rounded-2xl max-w-xl w-full p-6 space-y-3 shadow-xl">
             <div className="flex items-center justify-between">
               <h3 className="font-bold text-[#0F2342]">{t(`வினா #${editingQ.id} திருத்து`, `Edit Question #${editingQ.id}`)}</h3>
@@ -617,13 +867,20 @@ export const AdminQuestionsPage: React.FC = () => {
               onChange={(e) => setEditingQ({ ...editingQ, question_text_ta: e.target.value })}
               className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
             />
-            <div className="grid grid-cols-3 gap-2">
-              <input
-                value={editingQ.correct_answer}
-                onChange={(e) => setEditingQ({ ...editingQ, correct_answer: e.target.value })}
-                placeholder="Correct Answer"
-                className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
-              />
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <select
+                value={editingQ.category}
+                onChange={(e) => setEditingQ({ ...editingQ, category: e.target.value })}
+                className="px-2.5 py-2 rounded-xl border border-slate-300 text-xs bg-white"
+              >
+                <option value="grammar">Grammar</option>
+                <option value="literature">Literature</option>
+                <option value="authors_works">Authors & Works</option>
+                <option value="tamil_history">Tamil History</option>
+                <option value="literary_concepts">Literary Concepts</option>
+                <option value="vocabulary">Vocabulary</option>
+                <option value="previous_year">Previous Year</option>
+              </select>
               <select
                 value={editingQ.difficulty}
                 onChange={(e) => setEditingQ({ ...editingQ, difficulty: e.target.value })}
@@ -634,6 +891,12 @@ export const AdminQuestionsPage: React.FC = () => {
                 <option value="hard">Hard</option>
               </select>
               <input
+                value={editingQ.correct_answer}
+                onChange={(e) => setEditingQ({ ...editingQ, correct_answer: e.target.value })}
+                placeholder="Correct (A/B/C/D)"
+                className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
+              />
+              <input
                 type="number"
                 value={editingQ.page_number || ""}
                 onChange={(e) =>
@@ -643,6 +906,27 @@ export const AdminQuestionsPage: React.FC = () => {
                 className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
               />
             </div>
+
+            {editingQ.options.length > 0 && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {editingQ.options.map((opt, idx) => (
+                  <div key={opt.option_label} className="flex items-center gap-1.5">
+                    <span className="text-xs font-bold w-5 text-slate-600">{opt.option_label}.</span>
+                    <input
+                      required
+                      value={opt.option_text_ta}
+                      onChange={(e) => {
+                        const nextOpts = [...editingQ.options];
+                        nextOpts[idx] = { ...opt, option_text_ta: e.target.value };
+                        setEditingQ({ ...editingQ, options: nextOpts });
+                      }}
+                      className="flex-1 px-2.5 py-1.5 rounded-xl border border-slate-300 text-xs"
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
+
             <textarea
               required
               rows={3}

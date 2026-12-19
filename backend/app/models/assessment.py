@@ -52,7 +52,11 @@ class MockTest(Base, TimestampMixin):
         cascade="all, delete-orphan",
         order_by="MockTestQuestion.question_order",
     )
-    attempts: Mapped[list["TestAttempt"]] = relationship(back_populates="mock_test")
+    attempts: Mapped[list["TestAttempt"]] = relationship(
+        back_populates="mock_test",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
 
 
 class MockTestQuestion(Base, TimestampMixin):

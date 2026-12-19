@@ -12,6 +12,10 @@ export function getStoredToken(): string | null {
   return localStorage.getItem("tnpsc_access_token");
 }
 
+export function getStoredRefreshToken(): string | null {
+  return localStorage.getItem("tnpsc_refresh_token");
+}
+
 export function setStoredTokens(accessToken: string, refreshToken: string) {
   localStorage.setItem("tnpsc_access_token", accessToken);
   localStorage.setItem("tnpsc_refresh_token", refreshToken);
@@ -22,9 +26,46 @@ export function clearStoredTokens() {
   localStorage.removeItem("tnpsc_refresh_token");
 }
 
+let refreshInFlight: Promise<string | null> | null = null;
+
+async function refreshAccessToken(): Promise<string | null> {
+  if (refreshInFlight) return refreshInFlight;
+  const refreshToken = getStoredRefreshToken();
+  if (!refreshToken) return null;
+
+  refreshInFlight = (async () => {
+    try {
+      const response = await fetch(`${API_BASE}/auth/refresh`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refresh_token: refreshToken }),
+      });
+      if (!response.ok) {
+        clearStoredTokens();
+        return null;
+      }
+      const data = await response.json();
+      if (data.access_token && data.refresh_token) {
+        setStoredTokens(data.access_token, data.refresh_token);
+        return data.access_token as string;
+      }
+      return null;
+    } catch {
+      return null;
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+
+  return refreshInFlight;
+}
+
+const SKIP_REFRESH_PATHS = new Set(["/auth/login", "/auth/register", "/auth/refresh"]);
+
 export async function apiRequest<T>(
   path: string,
-  options: RequestInit = {}
+  options: RequestInit = {},
+  allowRetry = true
 ): Promise<T> {
   const token = getStoredToken();
   const headers = new Headers(options.headers || {});
@@ -39,6 +80,13 @@ export async function apiRequest<T>(
     ...options,
     headers,
   });
+
+  if (response.status === 401 && allowRetry && !SKIP_REFRESH_PATHS.has(path)) {
+    const newToken = await refreshAccessToken();
+    if (newToken) {
+      return apiRequest<T>(path, options, false);
+    }
+  }
 
   if (response.status === 204) {
     return undefined as T;
@@ -89,11 +137,17 @@ export function uploadWithProgress<T>(
   });
 }
 
-export async function fetchAuthorizedPdfBlobUrl(path: string): Promise<string> {
+export async function fetchAuthorizedPdfBlobUrl(path: string, allowRetry = true): Promise<string> {
   const token = getStoredToken();
   const response = await fetch(`${API_BASE}${path}`, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
+  if (response.status === 401 && allowRetry) {
+    const newToken = await refreshAccessToken();
+    if (newToken) {
+      return fetchAuthorizedPdfBlobUrl(path, false);
+    }
+  }
   if (!response.ok) {
     throw new ApiError("PDF கோப்பைத் திறக்க முடியவில்லை.", response.status);
   }

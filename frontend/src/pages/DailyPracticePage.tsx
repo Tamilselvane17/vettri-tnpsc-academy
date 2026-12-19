@@ -7,6 +7,7 @@ import {
   Flag,
   Play,
   Sparkles,
+  X,
   XCircle,
 } from "lucide-react";
 import { apiRequest } from "../api/client";
@@ -50,6 +51,7 @@ export const DailyPracticePage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const [mode, setMode] = useState("daily_10");
   const [standardClass, setStandardClass] = useState<string>("all");
+  const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [textbooks, setTextbooks] = useState<Textbook[]>([]);
   const [selectedChapterId, setSelectedChapterId] = useState<string>(
     searchParams.get("chapter_id") || ""
@@ -61,7 +63,19 @@ export const DailyPracticePage: React.FC = () => {
   const [result, setResult] = useState<PracticeResult | null>(null);
   const [history, setHistory] = useState<Array<{ id: number; mode: string; accuracy_pct: number; total_questions: number; correct_count: number }>>([]);
   const [error, setError] = useState("");
+  const [toast, setToast] = useState("");
+  const [reportQId, setReportQId] = useState<number | null>(null);
+  const [reportReason, setReportReason] = useState("");
   const [loading, setLoading] = useState(false);
+
+  const modeLabels: Record<string, string> = {
+    daily_10: t("தினசரி 10-வினா சவால்", "Daily 10-Question Challenge"),
+    daily_20: t("தினசரி 20-வினா சவால்", "Daily 20-Question Challenge"),
+    chapter: t("இயல் வாரியான பயிற்சி", "Chapter-wise Practice"),
+    random: t("சீரற்ற பயிற்சி", "Random Practice"),
+    weak_topic: t("பலவீனமான பகுதி பயிற்சி", "Weak-Topic Practice"),
+    previous_year: t("முந்தைய ஆண்டு வினாக்கள்", "Previous-Year Practice"),
+  };
 
   const loadHistory = () => {
     apiRequest<typeof history>("/practice/history").then(setHistory).catch(() => {});
@@ -74,6 +88,7 @@ export const DailyPracticePage: React.FC = () => {
 
   const startPractice = async (selectedMode: string, chapterOverride?: number) => {
     setError("");
+    setToast("");
     setResult(null);
     setLoading(true);
     try {
@@ -88,6 +103,7 @@ export const DailyPracticePage: React.FC = () => {
             mode: selectedMode,
             chapter_id: chId,
             standard_class: standardClass === "all" ? null : Number(standardClass),
+            category: selectedCategory === "all" ? null : selectedCategory,
           }),
         }
       );
@@ -106,6 +122,7 @@ export const DailyPracticePage: React.FC = () => {
   const submitPractice = async () => {
     if (!sessionId) return;
     setLoading(true);
+    setError("");
     try {
       const elapsed = Math.max(5, Math.round((Date.now() - startedAt) / 1000));
       const res = await apiRequest<PracticeResult>(`/practice/${sessionId}/submit`, {
@@ -131,29 +148,41 @@ export const DailyPracticePage: React.FC = () => {
   };
 
   const bookmarkQuestion = async (questionId: number) => {
-    await apiRequest("/revision/bookmarks", {
-      method: "POST",
-      body: JSON.stringify({ question_id: questionId, is_difficult: true }),
-    });
-    alert(t("வினா திருப்புதல் மையத்தில் சேமிக்கப்பட்டது!", "Saved to Revision Centre!"));
+    setError("");
+    try {
+      await apiRequest("/revision/bookmarks", {
+        method: "POST",
+        body: JSON.stringify({ question_id: questionId, is_difficult: true }),
+      });
+      setToast(t("வினா திருப்புதல் மையத்தில் சேமிக்கப்பட்டது!", "Saved to Revision Centre!"));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Bookmark failed");
+    }
   };
 
-  const reportQuestion = async (questionId: number) => {
-    const reason = window.prompt(t("பிழை விவரத்தைத் தமிழில் குறிப்பிடவும்:", "Describe the issue:"));
-    if (!reason || reason.trim().length < 5) return;
-    await apiRequest(`/questions/${questionId}/report`, {
-      method: "POST",
-      body: JSON.stringify({ reason_ta: reason.trim() }),
-    });
-    alert(t("புகார் நிர்வாகிக்கு அனுப்பப்பட்டது.", "Error reported to Admin."));
+  const submitReport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reportQId || reportReason.trim().length < 5) return;
+    setError("");
+    try {
+      await apiRequest(`/questions/${reportQId}/report`, {
+        method: "POST",
+        body: JSON.stringify({ reason_ta: reportReason.trim() }),
+      });
+      setReportQId(null);
+      setReportReason("");
+      setToast(t("புகார் நிர்வாகிக்கு அனுப்பப்பட்டது.", "Error reported to Admin."));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Report failed");
+    }
   };
 
   const modes = [
-    { key: "daily_10", title: t("தினசரி 10-வினா சவால்", "Daily 10-Question Challenge") },
-    { key: "daily_20", title: t("தினசரி 20-வினா சவால்", "Daily 20-Question Challenge") },
-    { key: "random", title: t("சீரற்ற பயிற்சி", "Random Practice") },
-    { key: "weak_topic", title: t("பலவீனமான பகுதி பயிற்சி", "Weak-Topic Practice") },
-    { key: "previous_year", title: t("முந்தைய ஆண்டு வினாக்கள்", "Previous-Year Practice") },
+    { key: "daily_10", title: modeLabels.daily_10 },
+    { key: "daily_20", title: modeLabels.daily_20 },
+    { key: "random", title: modeLabels.random },
+    { key: "weak_topic", title: modeLabels.weak_topic },
+    { key: "previous_year", title: modeLabels.previous_year },
   ];
 
   return (
@@ -174,13 +203,21 @@ export const DailyPracticePage: React.FC = () => {
             {error}
           </div>
         )}
+        {toast && (
+          <div className="p-3.5 rounded-xl bg-teal-50 border border-teal-200 text-teal-800 text-sm flex items-center justify-between">
+            <span>{toast}</span>
+            <button onClick={() => setToast("")} className="cursor-pointer">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
 
         {/* Mode Selector */}
         {!sessionId && !result && (
           <div className="space-y-5">
-            <div className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-3">
-                <span className="text-sm font-medium text-slate-700">{t("வகுப்பு & இயல்:", "Class & Chapter:")}</span>
+                <span className="text-sm font-medium text-slate-700">{t("வடிகட்டி:", "Filters:")}</span>
                 <select
                   value={standardClass}
                   onChange={(e) => setStandardClass(e.target.value)}
@@ -190,6 +227,20 @@ export const DailyPracticePage: React.FC = () => {
                   {[6, 7, 8, 9, 10].map((c) => (
                     <option key={c} value={c}>{c}-ஆம் வகுப்பு</option>
                   ))}
+                </select>
+                <select
+                  value={selectedCategory}
+                  onChange={(e) => setSelectedCategory(e.target.value)}
+                  className="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+                >
+                  <option value="all">{t("அனைத்துப் பிரிவுகள்", "All Categories")}</option>
+                  <option value="grammar">{t("இலக்கணம்", "Grammar")}</option>
+                  <option value="literature">{t("இலக்கியம்", "Literature")}</option>
+                  <option value="authors_works">{t("ஆசிரியர்கள் & நூல்கள்", "Authors & Works")}</option>
+                  <option value="tamil_history">{t("தமிழ் வரலாறு", "Tamil History")}</option>
+                  <option value="literary_concepts">{t("இலக்கியக் கோட்பாடுகள்", "Literary Concepts")}</option>
+                  <option value="vocabulary">{t("சொல்லகராதி", "Vocabulary")}</option>
+                  <option value="previous_year">{t("முந்தைய ஆண்டு", "Previous Year")}</option>
                 </select>
                 <select
                   value={selectedChapterId}
@@ -210,7 +261,7 @@ export const DailyPracticePage: React.FC = () => {
                 type="button"
                 disabled={!selectedChapterId || loading}
                 onClick={() => startPractice("chapter", Number(selectedChapterId))}
-                className="px-4 py-2 rounded-xl bg-[#0F2342] text-white text-xs sm:text-sm font-semibold disabled:opacity-40 cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-[#0F2342] text-white text-xs sm:text-sm font-semibold disabled:opacity-40 cursor-pointer shrink-0"
               >
                 {t("இயல் பயிற்சி தொடங்கு", "Start Chapter Practice")}
               </button>
@@ -241,7 +292,7 @@ export const DailyPracticePage: React.FC = () => {
                 <div className="divide-y divide-slate-100">
                   {history.slice(0, 6).map((h) => (
                     <div key={h.id} className="py-2 flex items-center justify-between text-sm">
-                      <span className="font-medium text-slate-700">{h.mode}</span>
+                      <span className="font-medium text-slate-700">{modeLabels[h.mode] || h.mode}</span>
                       <span className="text-teal-700 font-semibold">
                         {h.correct_count}/{h.total_questions} ({h.accuracy_pct}%)
                       </span>
@@ -258,7 +309,7 @@ export const DailyPracticePage: React.FC = () => {
           <div className="space-y-4">
             <div className="bg-white rounded-2xl border border-slate-200 p-4 flex items-center justify-between sticky top-2 z-10 shadow-xs">
               <span className="font-bold text-[#0F2342] text-sm">
-                {mode} · {Object.keys(answers).length} / {questions.length} {t("பதிலளிக்கப்பட்டது", "answered")}
+                {modeLabels[mode] || mode} · {Object.keys(answers).length} / {questions.length} {t("பதிலளிக்கப்பட்டது", "answered")}
               </span>
               <button
                 onClick={submitPractice}
@@ -341,17 +392,25 @@ export const DailyPracticePage: React.FC = () => {
                       <XCircle className="w-5 h-5 text-rose-600 shrink-0" />
                     )}
                   </div>
-                  <p className="text-xs">
-                    <span className="text-slate-500">{t("உங்கள் பதில்:", "Your answer:")}</span>{" "}
-                    <strong>{item.selected_answer || "-"}</strong> ·{" "}
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="text-slate-500">{t("உங்கள் பதில்:", "Your answer:")}</span>
+                    <strong>{item.selected_answer || "-"}</strong>
+                    <span>·</span>
                     <span className="text-emerald-700">
                       {t("சரியான பதில்:", "Correct:")} <strong>{item.correct_answer}</strong>
                     </span>
-                  </p>
+                    {(item.standard_class || item.chapter_title_ta || item.page_number) && (
+                      <span className="ml-auto text-teal-800 bg-teal-50 px-2 py-0.5 rounded">
+                        {item.standard_class ? `${item.standard_class}th` : ""}
+                        {item.chapter_title_ta ? ` · ${item.chapter_title_ta}` : ""}
+                        {item.page_number ? ` · ப.${item.page_number}` : ""}
+                      </span>
+                    )}
+                  </div>
                   <p className="text-sm text-slate-700 bg-[#FAF9F6] p-3 rounded-xl tamil-leading">
                     {item.explanation_ta}
                   </p>
-                  <div className="flex items-center gap-3 pt-1">
+                  <div className="flex items-center gap-4 pt-1">
                     <button
                       onClick={() => bookmarkQuestion(item.question_id)}
                       className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 hover:underline cursor-pointer"
@@ -360,7 +419,10 @@ export const DailyPracticePage: React.FC = () => {
                       {t("சேமி / கடினம் எனக் குறி", "Bookmark")}
                     </button>
                     <button
-                      onClick={() => reportQuestion(item.question_id)}
+                      onClick={() => {
+                        setReportQId(item.question_id);
+                        setReportReason("");
+                      }}
                       className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-rose-700 cursor-pointer"
                     >
                       <Flag className="w-3.5 h-3.5" />
@@ -380,6 +442,31 @@ export const DailyPracticePage: React.FC = () => {
           </div>
         )}
       </div>
+
+      {reportQId !== null && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+          <form onSubmit={submitReport} className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl">
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold text-[#0F2342]">{t("வினா பிழை தெரிவி", "Report Question Error")}</h3>
+              <button type="button" onClick={() => setReportQId(null)} className="cursor-pointer">
+                <X className="w-5 h-5 text-slate-400" />
+              </button>
+            </div>
+            <textarea
+              required
+              minLength={5}
+              rows={3}
+              value={reportReason}
+              onChange={(e) => setReportReason(e.target.value)}
+              placeholder={t("பிழை விவரத்தைத் தமிழில் குறிப்பிடவும்...", "Describe the issue (min 5 chars)...")}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+            />
+            <button type="submit" className="w-full py-2.5 rounded-xl bg-[#0F2342] text-white text-sm font-semibold cursor-pointer">
+              {t("புகாரை அனுப்பு", "Submit Report")}
+            </button>
+          </form>
+        </div>
+      )}
     </AppLayout>
   );
 };

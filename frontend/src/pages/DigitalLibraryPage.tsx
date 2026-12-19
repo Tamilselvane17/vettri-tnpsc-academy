@@ -198,18 +198,22 @@ export const DigitalLibraryPage: React.FC = () => {
             ) : (
               <div className="space-y-3">
                 {searchHits.map((hit) => (
-                  <div key={hit.chunk_id} className="p-3.5 rounded-xl bg-[#FAF9F6] border border-slate-200">
+                  <Link
+                    key={hit.chunk_id}
+                    to={`/library/read/${hit.source_type}/${hit.document_id}?page=${hit.page_number}`}
+                    className="block p-3.5 rounded-xl bg-[#FAF9F6] border border-slate-200 hover:border-teal-500 transition-colors"
+                  >
                     <div className="flex flex-wrap items-center gap-2 text-xs text-teal-800 font-semibold mb-1.5">
                       <span>{hit.document_title_ta}</span>
                       {hit.standard_class && <span>· {hit.standard_class}-ஆம் வகுப்பு</span>}
                       {hit.chapter_title_ta && <span>· {hit.chapter_title_ta}</span>}
                       {hit.exam_year && <span>· {hit.exam_year}</span>}
                       <span className="ml-auto bg-white px-2 py-0.5 rounded border border-slate-200">
-                        {t(`பக்கம் ${hit.page_number}`, `Page ${hit.page_number}`)}
+                        {t(`பக்கம் ${hit.page_number} →`, `Page ${hit.page_number} →`)}
                       </span>
                     </div>
                     <p className="text-sm text-slate-700 tamil-leading">{hit.snippet}...</p>
-                  </div>
+                  </Link>
                 ))}
               </div>
             )}
@@ -249,7 +253,12 @@ export const DigitalLibraryPage: React.FC = () => {
                         <ul className="text-xs text-slate-600 space-y-1 max-h-24 overflow-y-auto">
                           {book.chapters.map((ch) => (
                             <li key={ch.id} className="truncate">
-                              {ch.chapter_number}. {ch.title_ta} ({ch.start_page}–{ch.end_page})
+                              <Link
+                                to={`/library/read/textbook/${book.id}?page=${ch.start_page}`}
+                                className="hover:text-teal-700 hover:underline"
+                              >
+                                {ch.chapter_number}. {ch.title_ta} ({ch.start_page}–{ch.end_page})
+                              </Link>
                             </li>
                           ))}
                         </ul>

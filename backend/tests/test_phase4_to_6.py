@@ -278,10 +278,24 @@ def test_full_learning_workflow_phases_4_to_6(client):
     assert search_res.status_code == 200
     assert search_res.json()["total_hits"] >= 1
 
-    # Dashboard 30-day calendar & Revision Retry
+    # 9. Dashboard 30-day calendar, mock_test_title_ta, attempts list & bulk review / delete mock test
     dash_res = client.get("/api/v1/dashboard/summary", headers=student_headers)
     assert dash_res.status_code == 200
     assert len(dash_res.json()["calendar_30d"]) == 30
+    assert dash_res.json()["recent_mock_tests"][0]["mock_test_title_ta"] == "TNPSC தமிழ் மாதிரித் தேர்வு 1"
+
+    attempts_res = client.get("/api/v1/mock-tests/attempts", headers=student_headers)
+    assert attempts_res.status_code == 200
+    assert len(attempts_res.json()) >= 1
+    assert attempts_res.json()[0]["mock_test_title_ta"] == "TNPSC தமிழ் மாதிரித் தேர்வு 1"
+
+    bulk_res = client.post(
+        "/api/v1/questions/bulk-review",
+        headers=admin_headers,
+        json={"question_ids": [q1_id, q2_id], "status": "published"},
+    )
+    assert bulk_res.status_code == 200
+    assert bulk_res.json()["updated_count"] == 2
 
     retry_res = client.post(
         f"/api/v1/revision/items/{rev_id}/retry",
@@ -290,3 +304,10 @@ def test_full_learning_workflow_phases_4_to_6(client):
     )
     assert retry_res.status_code == 200
     assert retry_res.json()["is_correct"] is True
+
+    tog_res = client.patch(f"/api/v1/mock-tests/{test_id}/toggle-publish", headers=admin_headers)
+    assert tog_res.status_code == 200
+    assert tog_res.json()["is_published"] is False
+
+    del_mt = client.delete(f"/api/v1/mock-tests/{test_id}", headers=admin_headers)
+    assert del_mt.status_code == 204

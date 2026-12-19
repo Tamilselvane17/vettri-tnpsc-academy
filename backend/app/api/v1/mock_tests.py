@@ -147,6 +147,63 @@ def create_mock_test(
     return {"id": test.id, "title_ta": test.title_ta, "total_questions": test.total_questions, "max_marks": test.max_marks}
 
 
+@router.get("/attempts")
+def list_my_attempts(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    rows = db.execute(
+        select(TestAttempt, MockTest.title_ta)
+        .join(MockTest, MockTest.id == TestAttempt.mock_test_id)
+        .where(TestAttempt.user_id == current_user.id)
+        .order_by(TestAttempt.started_at.desc())
+        .limit(30)
+    ).all()
+    return [
+        {
+            "attempt_id": att.id,
+            "mock_test_id": att.mock_test_id,
+            "mock_test_title_ta": title_ta,
+            "status": att.status,
+            "score": att.score,
+            "max_score": att.max_score,
+            "accuracy_pct": att.accuracy_pct,
+            "time_taken_seconds": att.time_taken_seconds,
+            "started_at": att.started_at,
+            "submitted_at": att.submitted_at,
+        }
+        for att, title_ta in rows
+    ]
+
+
+@router.patch("/{test_id}/toggle-publish")
+def toggle_mock_test_publish(
+    test_id: int,
+    _admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    test = db.get(MockTest, test_id)
+    if not test:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="மாதிரித் தேர்வு கிடைக்கவில்லை.")
+    test.is_published = not test.is_published
+    db.commit()
+    db.refresh(test)
+    return {"id": test.id, "is_published": test.is_published}
+
+
+@router.delete("/{test_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_mock_test(
+    test_id: int,
+    _admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    test = db.get(MockTest, test_id)
+    if not test:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="மாதிரித் தேர்வு கிடைக்கவில்லை.")
+    db.delete(test)
+    db.commit()
+
+
 @router.post("/{test_id}/start")
 def start_or_resume_mock_test(
     test_id: int,
