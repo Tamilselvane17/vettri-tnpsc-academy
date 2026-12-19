@@ -4,18 +4,19 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.api.deps import get_current_user
 from app.db.base import utc_now
 from app.db.session import get_db
 from app.models.assessment import PracticeSession, StudentAnswer
-from app.models.enums import PracticeMode, QuestionCategory, VerificationStatus
+from app.models.enums import PracticeMode, QuestionCategory, QuestionDifficulty, VerificationStatus
 from app.models.library import TextbookChapter
 from app.models.question import Question
 from app.models.user import User
 from app.services.progress_service import add_wrong_answer_to_revision, record_learning_activity
+from app.services.question_selector import select_balanced_questions
 
 router = APIRouter(prefix="/practice", tags=["Daily Practice"])
 
@@ -25,6 +26,7 @@ class StartPracticeRequest(BaseModel):
     chapter_id: Optional[int] = None
     standard_class: Optional[int] = Field(default=None, ge=6, le=10)
     category: Optional[QuestionCategory] = None
+    difficulty: Optional[QuestionDifficulty] = None
     question_count: Optional[int] = Field(default=None, ge=1, le=50)
 
 
@@ -80,8 +82,24 @@ def start_practice_session(
             detail="இந்தப் பிரிவில் வெளியிடப்பட்ட வினாக்கள் இன்னும் இல்லை. நிர்வாகி வினாக்களை வெளியிட்டதும் முயற்சிக்கவும்.",
         )
 
-    random.shuffle(pool)
-    selected = pool[:target_count]
+    seen_rows = db.execute(
+        select(StudentAnswer.question_id, func.count(StudentAnswer.id))
+        .where(StudentAnswer.user_id == current_user.id)
+        .group_by(StudentAnswer.question_id)
+    ).all()
+    seen_counts = {qid: cnt for qid, cnt in seen_rows}
+
+    selected = select_balanced_questions(
+        pool=pool,
+        target_count=target_count,
+        seen_counts=seen_counts,
+        difficulty=payload.difficulty.value if payload.difficulty else None,
+    )
+    if not selected:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="தேர்ந்தெடுக்கப்பட்ட கடின நிலையில் வெளியிடப்பட்ட வினாக்கள் இல்லை.",
+        )
 
     session = PracticeSession(
         user_id=current_user.id,

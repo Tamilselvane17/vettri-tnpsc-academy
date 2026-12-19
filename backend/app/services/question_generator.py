@@ -1,9 +1,11 @@
 import json
+import random
 import time
 from typing import Optional
 
 from google.genai import types
 from pydantic import BaseModel
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -24,6 +26,7 @@ from app.models.library import (
 from app.models.question import Question, QuestionOption
 from app.services.embedding_service import retrieve_ranked_chunks
 from app.services.gemini_client import generate_content_fast
+from app.services.question_selector import is_similar_question, normalize_question_text
 
 
 class _GeneratedOption(BaseModel):
@@ -59,9 +62,23 @@ def _retrieve_relevant_chunks(
         textbook_id=textbook_id,
         chapter_id=chapter_id,
         question_paper_id=question_paper_id,
-        limit=limit,
+        limit=max(limit * 4, 24),
     )
-    return [(c, b, ch, p) for _, c, b, ch, p in ranked]
+    if not ranked:
+        return []
+
+    chunk_ids = [c.id for _, c, _, _, _ in ranked]
+    used_rows = db.execute(
+        select(Question.source_chunk_id, func.count(Question.id))
+        .where(Question.source_chunk_id.in_(chunk_ids))
+        .group_by(Question.source_chunk_id)
+    ).all()
+    used_counts = {cid: cnt for cid, cnt in used_rows if cid is not None}
+
+    # Prefer chunks that have fewer existing questions, randomizing within the same usage count
+    ranked_with_usage = [(used_counts.get(c.id, 0), random.random(), c, b, ch, p) for _, c, b, ch, p in ranked]
+    ranked_with_usage.sort(key=lambda item: (item[0], item[1]))
+    return [(c, b, ch, p) for _, _, c, b, ch, p in ranked_with_usage[:limit]]
 
 
 def _call_gemini_for_questions(
@@ -70,6 +87,7 @@ def _call_gemini_for_questions(
     difficulty: QuestionDifficulty,
     question_format: QuestionFormat,
     count: int,
+    avoid_questions: Optional[list[str]] = None,
 ) -> tuple[str, list[_GeneratedQuestionItem]]:
     context_blocks = []
     for chunk, book, chapter, paper in chunks:
@@ -83,6 +101,14 @@ def _call_gemini_for_questions(
             f"[CHUNK_ID={chunk.id} | SOURCE={source_desc}{chapter_desc} | PAGE={chunk.page_number}]\n{chunk.content_text}"
         )
 
+    avoid_block = ""
+    if avoid_questions:
+        avoid_lines = "\n".join(f"- {q[:180]}" for q in avoid_questions[:40])
+        avoid_block = (
+            "\nDO NOT REPEAT, REWORD, OR CREATE SIMILAR QUESTIONS TO THESE EXISTING QUESTIONS:\n"
+            f"{avoid_lines}\n"
+        )
+
     prompt = (
         "நீங்கள் ஒரு TNPSC தமிழ் தேர்வு நிபுணர். கீழே கொடுக்கப்பட்டுள்ள அங்கீகரிக்கப்பட்ட பாடப்பகுதிகளின் "
         "அடிப்படையில் மட்டுமே வினாக்களை உருவாக்கவும்.\n"
@@ -92,10 +118,12 @@ def _call_gemini_for_questions(
         "3. Write clear, simple, accurate Tamil in question_text_ta and explanation_ta.\n"
         "4. For mcq or match_following, provide exactly 4 options labeled A, B, C, D with one is_correct=true.\n"
         "5. For true_false, provide 2 options (A: சரி, B: தவறு). For fill_blank, provide 4 options or empty options with exact correct_answer.\n"
+        "6. Make every generated question distinct from the others in this batch and from existing questions.\n"
         f"Category: {category.value}\n"
         f"Difficulty: {difficulty.value}\n"
         f"Format: {question_format.value}\n"
-        f"Count: {count}\n\n"
+        f"Count: {count}\n"
+        f"{avoid_block}\n"
         "SOURCE EXCERPTS:\n" + "\n\n---\n\n".join(context_blocks)
     )
 
@@ -158,6 +186,15 @@ def generate_grounded_questions(
     db.refresh(log)
 
     chunk_map = {chunk.id: (chunk, book, ch, paper) for chunk, book, ch, paper in chunks}
+    existing_stmt = select(Question.question_text_ta)
+    if textbook_id is not None:
+        existing_stmt = existing_stmt.where(Question.textbook_id == textbook_id)
+    elif question_paper_id is not None:
+        existing_stmt = existing_stmt.where(Question.question_paper_id == question_paper_id)
+    else:
+        existing_stmt = existing_stmt.where(Question.category == category.value)
+    existing_texts = list(db.scalars(existing_stmt.order_by(Question.id.desc()).limit(200)))
+    existing_norms = [n for n in (normalize_question_text(t) for t in existing_texts) if n]
 
     try:
         model_used, generated_items = _call_gemini_for_questions(
@@ -166,13 +203,21 @@ def generate_grounded_questions(
             difficulty=difficulty,
             question_format=question_format,
             count=count,
+            avoid_questions=existing_texts[:40],
         )
         log.model_name = model_used
 
         created_questions: list[Question] = []
         flagged_count = 0
 
-        for item in generated_items[:count]:
+        for item in generated_items:
+            if len(created_questions) >= count:
+                break
+            if is_similar_question(item.question_text_ta, existing_norms):
+                continue
+            item_norm = normalize_question_text(item.question_text_ta)
+            if item_norm:
+                existing_norms.append(item_norm)
             matched = chunk_map.get(item.source_chunk_id)
             if not matched:
                 # Unclear or unverifiable source citation -> force pending_review without fabricating source

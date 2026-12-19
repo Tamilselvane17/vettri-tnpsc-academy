@@ -55,6 +55,7 @@ export const DailyPracticePage: React.FC = () => {
   const [mode, setMode] = useState("daily_10");
   const [standardClass, setStandardClass] = useState<string>("all");
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
+  const [selectedDifficulty, setSelectedDifficulty] = useState<string>("all");
   const [textbooks, setTextbooks] = useState<Textbook[]>([]);
   const [selectedChapterId, setSelectedChapterId] = useState<string>(
     searchParams.get("chapter_id") || ""
@@ -107,6 +108,7 @@ export const DailyPracticePage: React.FC = () => {
             chapter_id: chId,
             standard_class: standardClass === "all" ? null : Number(standardClass),
             category: selectedCategory === "all" ? null : selectedCategory,
+            difficulty: selectedDifficulty === "all" ? null : selectedDifficulty,
           }),
         }
       );
@@ -270,6 +272,31 @@ export const DailyPracticePage: React.FC = () => {
               </button>
             </div>
 
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold text-slate-600 mr-1">
+                {t("கடின நிலை:", "Difficulty Level:")}
+              </span>
+              {[
+                { key: "all", label: t("சமநிலை (Easy + Medium + Hard)", "Balanced (Easy + Medium + Hard)") },
+                { key: "easy", label: t("எளிது (Easy)", "Easy") },
+                { key: "medium", label: t("நடுத்தரம் (Medium)", "Medium") },
+                { key: "hard", label: t("கடினம் (Hard)", "Hard") },
+              ].map((d) => (
+                <button
+                  key={d.key}
+                  type="button"
+                  onClick={() => setSelectedDifficulty(d.key)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer ${
+                    selectedDifficulty === d.key
+                      ? "bg-teal-700 text-white"
+                      : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-50"
+                  }`}
+                >
+                  {d.label}
+                </button>
+              ))}
+            </div>
+
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {modes.map((m) => (
                 <button
@@ -325,6 +352,22 @@ export const DailyPracticePage: React.FC = () => {
 
             {questions.map((q, idx) => (
               <div key={q.id} className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4 shadow-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-slate-500">
+                    {t("வினா", "Question")} {idx + 1}
+                  </span>
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold capitalize ${
+                      q.difficulty === "hard"
+                        ? "bg-rose-50 text-rose-700 border border-rose-200"
+                        : q.difficulty === "easy"
+                        ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                        : "bg-amber-50 text-amber-800 border border-amber-200"
+                    }`}
+                  >
+                    {q.difficulty}
+                  </span>
+                </div>
                 <p className="font-bold text-[#0F2342] tamil-leading">
                   {idx + 1}. {q.question_text_ta}
                 </p>

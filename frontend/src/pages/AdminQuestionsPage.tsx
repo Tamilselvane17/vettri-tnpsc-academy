@@ -77,6 +77,8 @@ export const AdminQuestionsPage: React.FC = () => {
   const [textbooks, setTextbooks] = useState<Textbook[]>([]);
   const [papers, setPapers] = useState<QuestionPaper[]>([]);
   const [statusFilter, setStatusFilter] = useState("all");
+  const [difficultyFilter, setDifficultyFilter] = useState("all");
+  const [deduping, setDeduping] = useState(false);
   const [error, setError] = useState("");
   const [msg, setMsg] = useState("");
   const [generating, setGenerating] = useState(false);
@@ -113,8 +115,10 @@ export const AdminQuestionsPage: React.FC = () => {
   });
 
   const loadAll = async () => {
-    const qUrl =
-      statusFilter === "all" ? "/questions" : `/questions?verification_status=${statusFilter}`;
+    const params = new URLSearchParams({ limit: "200" });
+    if (statusFilter !== "all") params.set("verification_status", statusFilter);
+    if (difficultyFilter !== "all") params.set("difficulty", difficultyFilter);
+    const qUrl = `/questions?${params.toString()}`;
     const [qs, reps, bks, pps, genLogs] = await Promise.all([
       apiRequest<QuestionItem[]>(qUrl),
       apiRequest<ReportItem[]>("/questions/reports/list"),
@@ -131,7 +135,7 @@ export const AdminQuestionsPage: React.FC = () => {
 
   useEffect(() => {
     loadAll().catch((e) => setError(e instanceof Error ? e.message : "Load failed"));
-  }, [statusFilter]);
+  }, [statusFilter, difficultyFilter]);
 
   const selectedGenBook = textbooks.find((b) => String(b.id) === genForm.textbook_id);
   const selectedManualBook = textbooks.find((b) => String(b.id) === manualForm.textbook_id);
@@ -142,33 +146,41 @@ export const AdminQuestionsPage: React.FC = () => {
     setMsg("");
     setGenerating(true);
     try {
-      const payload = {
-        textbook_id:
-          genForm.sourceKind === "textbook" && genForm.textbook_id
-            ? Number(genForm.textbook_id)
-            : null,
-        chapter_id:
-          genForm.sourceKind === "textbook" && genForm.chapter_id
-            ? Number(genForm.chapter_id)
-            : null,
-        question_paper_id:
-          genForm.sourceKind === "question_paper" && genForm.question_paper_id
-            ? Number(genForm.question_paper_id)
-            : null,
-        topic_query: genForm.topic_query || null,
-        category: genForm.category,
-        difficulty: genForm.difficulty,
-        question_format: genForm.question_format,
-        count: genForm.count,
-      };
-      const res = await apiRequest<{ questions: QuestionItem[] }>("/questions/generate", {
-        method: "POST",
-        body: JSON.stringify(payload),
-      });
+      const levels = genForm.difficulty === "mixed" ? ["easy", "medium", "hard"] : [genForm.difficulty];
+      let totalCreated = 0;
+      const perLevelCount =
+        genForm.difficulty === "mixed" ? Math.max(1, Math.ceil(genForm.count / 3)) : genForm.count;
+
+      for (const level of levels) {
+        const payload = {
+          textbook_id:
+            genForm.sourceKind === "textbook" && genForm.textbook_id
+              ? Number(genForm.textbook_id)
+              : null,
+          chapter_id:
+            genForm.sourceKind === "textbook" && genForm.chapter_id
+              ? Number(genForm.chapter_id)
+              : null,
+          question_paper_id:
+            genForm.sourceKind === "question_paper" && genForm.question_paper_id
+              ? Number(genForm.question_paper_id)
+              : null,
+          topic_query: genForm.topic_query || null,
+          category: genForm.category,
+          difficulty: level,
+          question_format: genForm.question_format,
+          count: perLevelCount,
+        };
+        const res = await apiRequest<{ questions: QuestionItem[] }>("/questions/generate", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        totalCreated += res.questions.length;
+      }
       setMsg(
         t(
-          `${res.questions.length} வினாக்கள் உருவாக்கப்பட்டு நிர்வாகி மதிப்பாய்வுக்கு அனுப்பப்பட்டன.`,
-          `${res.questions.length} grounded questions generated and staged for review.`
+          `${totalCreated} தனித்துவமான வினாக்கள் உருவாக்கப்பட்டு நிர்வாகி மதிப்பாய்வுக்கு அனுப்பப்பட்டன.`,
+          `${totalCreated} unique grounded questions generated and staged for review.`
         )
       );
       await loadAll();
@@ -257,6 +269,29 @@ export const AdminQuestionsPage: React.FC = () => {
       await loadAll();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Bulk publish failed");
+    }
+  };
+
+  const handleDeduplicate = async () => {
+    setError("");
+    setMsg("");
+    setDeduping(true);
+    try {
+      const res = await apiRequest<{ kept_count: number; deleted_count: number; archived_count: number }>(
+        "/questions/deduplicate",
+        { method: "POST" }
+      );
+      setMsg(
+        t(
+          `நகல் சுத்திகரிப்பு முடிந்தது: ${res.deleted_count} நீக்கப்பட்டது, ${res.archived_count} நிறுத்தப்பட்டது (${res.kept_count} தனித்துவ வினாக்கள்).`,
+          `Deduplicated: ${res.deleted_count} deleted, ${res.archived_count} archived (${res.kept_count} unique kept).`
+        )
+      );
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Deduplication failed");
+    } finally {
+      setDeduping(false);
     }
   };
 
@@ -523,6 +558,7 @@ export const AdminQuestionsPage: React.FC = () => {
                   onChange={(e) => setGenForm({ ...genForm, difficulty: e.target.value })}
                   className="px-2.5 py-2 rounded-xl border border-slate-300 text-xs bg-white"
                 >
+                  <option value="mixed">Easy + Med + Hard</option>
                   <option value="easy">Easy</option>
                   <option value="medium">Medium</option>
                   <option value="hard">Hard</option>
@@ -574,6 +610,15 @@ export const AdminQuestionsPage: React.FC = () => {
               {t(`வினா வங்கி (${questions.length})`, `Question Bank (${questions.length})`)}
             </h2>
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={deduping}
+                onClick={handleDeduplicate}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50 text-amber-900 text-xs font-semibold hover:bg-amber-100 disabled:opacity-50 cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                {deduping ? t("சரிபார்க்கிறது...", "Cleaning...") : t("நகல் வினாக்களை நீக்கு", "Remove Duplicates")}
+              </button>
               {pendingCount > 0 && (
                 <button
                   type="button"
@@ -584,6 +629,16 @@ export const AdminQuestionsPage: React.FC = () => {
                   {t(`நிலுவை அனைத்தையும் வெளியிடு (${pendingCount})`, `Approve & Publish All (${pendingCount})`)}
                 </button>
               )}
+              <select
+                value={difficultyFilter}
+                onChange={(e) => setDifficultyFilter(e.target.value)}
+                className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+              >
+                <option value="all">{t("அனைத்து கடின நிலை", "All Difficulties")}</option>
+                <option value="easy">Easy</option>
+                <option value="medium">Medium</option>
+                <option value="hard">Hard</option>
+              </select>
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}

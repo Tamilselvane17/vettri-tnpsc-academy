@@ -1,15 +1,17 @@
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.api.deps import get_current_admin, get_current_user
 from app.db.session import get_db
+from app.models.assessment import MockTestQuestion, StudentAnswer
 from app.models.enums import UserRole, VerificationStatus
 from app.models.library import AIGenerationLog, QuestionPaper, Textbook, TextbookChapter
 from app.models.question import Question, QuestionOption, QuestionReport
 from app.models.user import User
+from app.services.question_selector import is_similar_question, normalize_question_text
 from app.schemas.questions import (
     AIGenerationLogOut,
     BulkQuestionReviewRequest,
@@ -240,6 +242,64 @@ def bulk_review_questions(
         q.reviewed_by = admin_user.id
     db.commit()
     return {"updated_count": len(questions), "status": payload.status.value}
+
+
+@router.post("/deduplicate")
+def deduplicate_existing_questions(
+    _admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """Detect and remove/archive repeated or near-duplicate questions in the bank."""
+    all_questions = list(
+        db.scalars(
+            select(Question).where(Question.verification_status != VerificationStatus.REJECTED.value)
+        )
+    )
+    ans_refs = {
+        qid
+        for qid in db.scalars(select(StudentAnswer.question_id).distinct())
+        if qid is not None
+    }
+    mt_refs = {
+        qid
+        for qid in db.scalars(select(MockTestQuestion.question_id).distinct())
+        if qid is not None
+    }
+    referenced_ids = ans_refs | mt_refs
+
+    # Keep published and referenced questions first
+    all_questions.sort(
+        key=lambda q: (
+            0 if q.verification_status == VerificationStatus.PUBLISHED.value else 1,
+            0 if q.id in referenced_ids else 1,
+            q.id,
+        )
+    )
+
+    kept_norms: list[str] = []
+    deleted_count = 0
+    archived_count = 0
+
+    for q in all_questions:
+        if is_similar_question(q.question_text_ta, kept_norms):
+            if q.id in referenced_ids:
+                q.verification_status = VerificationStatus.REJECTED.value
+                q.review_notes = "நகல் வினா (Duplicate) என்பதால் நிறுத்தப்பட்டது."
+                archived_count += 1
+            else:
+                db.delete(q)
+                deleted_count += 1
+            continue
+        norm = normalize_question_text(q.question_text_ta)
+        if norm:
+            kept_norms.append(norm)
+
+    db.commit()
+    return {
+        "kept_count": len(kept_norms),
+        "deleted_count": deleted_count,
+        "archived_count": archived_count,
+    }
 
 
 @router.post("/{question_id}/review", response_model=QuestionOut)

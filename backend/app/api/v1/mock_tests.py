@@ -10,11 +10,12 @@ from app.api.deps import get_current_admin, get_current_user
 from app.db.base import utc_now
 from app.db.session import get_db
 from app.models.assessment import MockTest, MockTestQuestion, StudentAnswer, TestAttempt
-from app.models.enums import MockTestCategory, TestAttemptStatus, UserRole, VerificationStatus
+from app.models.enums import MockTestCategory, QuestionDifficulty, TestAttemptStatus, UserRole, VerificationStatus
 from app.models.library import TextbookChapter
 from app.models.question import Question
 from app.models.user import User
 from app.services.progress_service import add_wrong_answer_to_revision, record_learning_activity
+from app.services.question_selector import select_balanced_questions
 
 router = APIRouter(prefix="/mock-tests", tags=["Mock Tests"])
 
@@ -31,6 +32,7 @@ class MockTestCreateRequest(BaseModel):
     duration_minutes: int = Field(default=15, ge=1, le=300)
     marks_per_question: float = Field(default=1.5, gt=0)
     negative_marks_per_wrong: float = Field(default=0.0, ge=0)
+    difficulty: Optional[QuestionDifficulty] = None
     distribution_config: Optional[dict[str, Any]] = None
     question_ids: list[int] = []
     is_published: bool = True
@@ -52,6 +54,7 @@ class SubmitMockTestRequest(BaseModel):
 @router.get("")
 def list_mock_tests(
     test_category: Optional[str] = Query(default=None),
+    difficulty: Optional[str] = Query(default=None),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -62,27 +65,48 @@ def list_mock_tests(
         stmt = stmt.where(MockTest.test_category == test_category)
 
     tests = list(db.scalars(stmt))
-    return [
-        {
-            "id": t.id,
-            "title_ta": t.title_ta,
-            "title_en": t.title_en,
-            "description_ta": t.description_ta,
-            "test_category": t.test_category,
-            "standard_class": t.standard_class,
-            "chapter_id": t.chapter_id,
-            "exam_year": t.exam_year,
-            "total_questions": t.total_questions,
-            "max_marks": t.max_marks,
-            "duration_minutes": t.duration_minutes,
-            "marks_per_question": t.marks_per_question,
-            "negative_marks_per_wrong": t.negative_marks_per_wrong,
-            "distribution_config": t.distribution_config,
-            "is_published": t.is_published,
-            "created_at": t.created_at,
-        }
-        for t in tests
-    ]
+    test_ids = [t.id for t in tests]
+    breakdown_map: dict[int, dict[str, int]] = {
+        tid: {"easy": 0, "medium": 0, "hard": 0} for tid in test_ids
+    }
+    if test_ids:
+        diff_rows = db.execute(
+            select(MockTestQuestion.mock_test_id, Question.difficulty, func.count(MockTestQuestion.id))
+            .join(Question, Question.id == MockTestQuestion.question_id)
+            .where(MockTestQuestion.mock_test_id.in_(test_ids))
+            .group_by(MockTestQuestion.mock_test_id, Question.difficulty)
+        ).all()
+        for tid, diff, cnt in diff_rows:
+            if tid in breakdown_map and diff in breakdown_map[tid]:
+                breakdown_map[tid][diff] = int(cnt)
+
+    results = []
+    for t in tests:
+        bd = breakdown_map.get(t.id, {"easy": 0, "medium": 0, "hard": 0})
+        if difficulty in ("easy", "medium", "hard") and bd.get(difficulty, 0) == 0:
+            continue
+        results.append(
+            {
+                "id": t.id,
+                "title_ta": t.title_ta,
+                "title_en": t.title_en,
+                "description_ta": t.description_ta,
+                "test_category": t.test_category,
+                "standard_class": t.standard_class,
+                "chapter_id": t.chapter_id,
+                "exam_year": t.exam_year,
+                "total_questions": t.total_questions,
+                "max_marks": t.max_marks,
+                "duration_minutes": t.duration_minutes,
+                "marks_per_question": t.marks_per_question,
+                "negative_marks_per_wrong": t.negative_marks_per_wrong,
+                "distribution_config": t.distribution_config,
+                "difficulty_breakdown": bd,
+                "is_published": t.is_published,
+                "created_at": t.created_at,
+            }
+        )
+    return results
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -96,27 +120,25 @@ def create_mock_test(
             db.scalars(select(Question).where(Question.id.in_(payload.question_ids)))
         )
     else:
-        usage_subq = (
-            select(
-                MockTestQuestion.question_id,
-                func.count(MockTestQuestion.id).label("use_count"),
-            )
+        usage_rows = db.execute(
+            select(MockTestQuestion.question_id, func.count(MockTestQuestion.id))
             .group_by(MockTestQuestion.question_id)
-            .subquery()
-        )
-        stmt = (
-            select(Question)
-            .outerjoin(usage_subq, Question.id == usage_subq.c.question_id)
-            .where(Question.verification_status == VerificationStatus.PUBLISHED.value)
-        )
+        ).all()
+        usage_counts = {qid: int(cnt) for qid, cnt in usage_rows}
+        stmt = select(Question).where(Question.verification_status == VerificationStatus.PUBLISHED.value)
         if payload.standard_class is not None:
             stmt = stmt.where(Question.standard_class == payload.standard_class)
         if payload.chapter_id is not None:
             stmt = stmt.where(Question.chapter_id == payload.chapter_id)
         if payload.exam_year is not None:
             stmt = stmt.where(Question.exam_year == payload.exam_year)
-        stmt = stmt.order_by(func.coalesce(usage_subq.c.use_count, 0).asc(), Question.id.asc())
-        selected_questions = list(db.scalars(stmt.limit(payload.total_questions)))
+        pool = list(db.scalars(stmt.limit(max(payload.total_questions * 5, 250))))
+        selected_questions = select_balanced_questions(
+            pool=pool,
+            target_count=payload.total_questions,
+            seen_counts=usage_counts,
+            difficulty=payload.difficulty.value if payload.difficulty else None,
+        )
 
     if not selected_questions:
         raise HTTPException(
@@ -306,6 +328,7 @@ def start_or_resume_mock_test(
                 "id": q_map[link.question_id].id,
                 "order": link.question_order,
                 "question_text_ta": q_map[link.question_id].question_text_ta,
+                "difficulty": q_map[link.question_id].difficulty,
                 "question_format": q_map[link.question_id].question_format,
                 **({"correct_answer": q_map[link.question_id].correct_answer} if sound_enabled else {}),
                 "options": [

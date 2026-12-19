@@ -249,6 +249,75 @@ def delete_textbook(
     file_path.unlink(missing_ok=True)
 
 
+@router.post("/textbooks/{textbook_id}/extract-and-remove-pdf", response_model=TextbookOut)
+def extract_and_remove_textbook_pdf(
+    textbook_id: int,
+    _admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """Extract textbook content into chunks/chapters if needed, then delete only the PDF file."""
+    book = db.get(Textbook, textbook_id)
+    if not book:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="பாடநூல் கிடைக்கவில்லை.")
+
+    file_path = Path(book.file_path) if book.file_path else None
+    chunk_count = (
+        db.scalar(select(func.count(DocumentChunk.id)).where(DocumentChunk.textbook_id == book.id)) or 0
+    )
+
+    if file_path and file_path.is_file():
+        if book.processing_status != ProcessingStatus.READY.value or chunk_count == 0:
+            book = process_textbook_document(db, textbook_id)
+            chunk_count = (
+                db.scalar(select(func.count(DocumentChunk.id)).where(DocumentChunk.textbook_id == book.id)) or 0
+            )
+        file_path.unlink(missing_ok=True)
+    elif chunk_count == 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="PDF கோப்பும் இல்லை, பிரித்தெடுக்கப்பட்ட உள்ளடக்கமும் இல்லை.",
+        )
+
+    book.file_path = f"removed_pdf/{book.file_name}"
+    if chunk_count > 0:
+        book.processing_status = ProcessingStatus.READY.value
+    db.commit()
+    db.refresh(book)
+    return _serialize_textbook(db, book, chunk_count)
+
+
+@router.post("/textbooks/extract-and-remove-all-pdfs")
+def extract_and_remove_all_textbook_pdfs(
+    _admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """Extract content from all textbooks with PDFs on disk, then delete only the PDF files."""
+    books = list(db.scalars(select(Textbook)))
+    removed_count = 0
+    total_chunks = 0
+
+    for book in books:
+        file_path = Path(book.file_path) if book.file_path else None
+        chunk_count = (
+            db.scalar(select(func.count(DocumentChunk.id)).where(DocumentChunk.textbook_id == book.id)) or 0
+        )
+        if file_path and file_path.is_file():
+            if book.processing_status != ProcessingStatus.READY.value or chunk_count == 0:
+                book = process_textbook_document(db, book.id)
+                chunk_count = (
+                    db.scalar(select(func.count(DocumentChunk.id)).where(DocumentChunk.textbook_id == book.id)) or 0
+                )
+            file_path.unlink(missing_ok=True)
+            book.file_path = f"removed_pdf/{book.file_name}"
+            if chunk_count > 0:
+                book.processing_status = ProcessingStatus.READY.value
+            removed_count += 1
+        total_chunks += int(chunk_count)
+
+    db.commit()
+    return {"removed_pdfs": removed_count, "total_chunks_kept": total_chunks}
+
+
 @router.post("/textbooks/{textbook_id}/chapters", response_model=ChapterOut, status_code=status.HTTP_201_CREATED)
 def add_textbook_chapter(
     textbook_id: int,

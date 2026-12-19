@@ -180,6 +180,71 @@ export const AdminDocumentsPage: React.FC = () => {
     }
   };
 
+  const handleExtractAndRemovePdf = async (bookId: number) => {
+    if (
+      !window.confirm(
+        t(
+          "உள்ளடக்கத்தை வினா உருவாக்கத்திற்குச் சேமித்துவிட்டு, PDF கோப்பை மட்டும் நீக்கவா?",
+          "Extract content for question generation and delete ONLY the PDF file?"
+        )
+      )
+    ) {
+      return;
+    }
+    setError("");
+    setStatusMsg("");
+    setProcessingKey(`remove-pdf-${bookId}`);
+    try {
+      await apiRequest<Textbook>(`/library/textbooks/${bookId}/extract-and-remove-pdf`, {
+        method: "POST",
+      });
+      setStatusMsg(
+        t(
+          "உள்ளடக்கம் பிரித்தெடுக்கப்பட்டு PDF கோப்பு மட்டும் பாதுகாப்பாக நீக்கப்பட்டது. வினா உருவாக்கம் வழக்கம் போல் செயல்படும்.",
+          "Content extracted and PDF file removed. Question generation continues working normally."
+        )
+      );
+      await loadDocuments();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Action failed");
+    } finally {
+      setProcessingKey(null);
+    }
+  };
+
+  const handleExtractAndRemoveAllPdfs = async () => {
+    if (
+      !window.confirm(
+        t(
+          "அனைத்து பாடநூல்களின் உள்ளடக்கத்தையும் பிரித்தெடுத்துவிட்டு PDF கோப்புகளை மட்டும் நீக்கவா?",
+          "Extract content from all textbooks and remove ONLY the PDF files?"
+        )
+      )
+    ) {
+      return;
+    }
+    setError("");
+    setStatusMsg("");
+    setProcessingKey("remove-all-pdfs");
+    try {
+      const res = await apiRequest<{ removed_pdfs: number; total_chunks_kept: number }>(
+        "/library/textbooks/extract-and-remove-all-pdfs",
+        { method: "POST" }
+      );
+      setStatusMsg(
+        t(
+          `${res.removed_pdfs} PDF கோப்புகள் மட்டும் நீக்கப்பட்டன (${res.total_chunks_kept} உள்ளடக்கப் பகுதிகள் பாதுகாக்கப்பட்டன).`,
+          `Removed ${res.removed_pdfs} PDF files while keeping ${res.total_chunks_kept} extracted content chunks.`
+        )
+      );
+      await loadDocuments();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Bulk PDF removal failed");
+    } finally {
+      setProcessingKey(null);
+    }
+  };
+
   const handleReplaceTextbook = async (file: File | undefined) => {
     if (!file || !replaceBookId) return;
     setUploading(true);
@@ -512,11 +577,25 @@ export const AdminDocumentsPage: React.FC = () => {
           <div className="h-40 bg-white rounded-2xl border border-slate-200 animate-pulse" />
         ) : activeTab === "textbooks" ? (
           <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
-            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+            <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-bold text-[#0F2342] text-base flex items-center gap-2">
                 <BookOpen className="w-4 h-4 text-teal-700" />
                 {t(`பதிவேற்றப்பட்ட பாடநூல்கள் (${textbooks.length})`, `Uploaded Textbooks (${textbooks.length})`)}
               </h2>
+              {textbooks.some((b) => b.has_pdf_file) && (
+                <button
+                  type="button"
+                  disabled={processingKey === "remove-all-pdfs"}
+                  onClick={handleExtractAndRemoveAllPdfs}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  {t(
+                    "உள்ளடக்கத்தை எடுத்து PDF-களை மட்டும் நீக்கு",
+                    "Extract & Remove All Textbook PDFs"
+                  )}
+                </button>
+              )}
             </div>
             {textbooks.length === 0 ? (
               <p className="p-8 text-center text-sm text-slate-500">
@@ -587,6 +666,16 @@ export const AdminDocumentsPage: React.FC = () => {
                       >
                         {t("மாற்று", "Replace")}
                       </button>
+                      {book.has_pdf_file && (
+                        <button
+                          disabled={processingKey === `remove-pdf-${book.id}`}
+                          onClick={() => handleExtractAndRemovePdf(book.id)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-200 bg-amber-50 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          {t("PDF மட்டும் நீக்கு", "Remove PDF Only")}
+                        </button>
+                      )}
                       <button
                         onClick={() => handleDelete("textbooks", book.id)}
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-rose-200 text-xs font-semibold text-rose-700 hover:bg-rose-50 cursor-pointer"

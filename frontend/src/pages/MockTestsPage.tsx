@@ -21,6 +21,7 @@ interface MockTestItem {
   duration_minutes: number;
   marks_per_question: number;
   negative_marks_per_wrong: number;
+  difficulty_breakdown?: { easy: number; medium: number; hard: number };
   is_published: boolean;
 }
 
@@ -45,6 +46,7 @@ export const MockTestsPage: React.FC = () => {
   const [attempts, setAttempts] = useState<MockAttemptItem[]>([]);
   const [textbooks, setTextbooks] = useState<Textbook[]>([]);
   const [category, setCategory] = useState("all");
+  const [difficultyFilter, setDifficultyFilter] = useState("all");
   const [showCreate, setShowCreate] = useState(false);
   const [error, setError] = useState("");
 
@@ -59,6 +61,7 @@ export const MockTestsPage: React.FC = () => {
     duration_minutes: 15,
     marks_per_question: 1.5,
     negative_marks_per_wrong: 0,
+    difficulty: "all",
   });
 
   const categoryLabels: Record<string, string> = {
@@ -72,7 +75,11 @@ export const MockTestsPage: React.FC = () => {
   };
 
   const loadTests = async () => {
-    const url = category === "all" ? "/mock-tests" : `/mock-tests?test_category=${category}`;
+    const params = new URLSearchParams();
+    if (category !== "all") params.set("test_category", category);
+    if (difficultyFilter !== "all") params.set("difficulty", difficultyFilter);
+    const qs = params.toString();
+    const url = qs ? `/mock-tests?${qs}` : "/mock-tests";
     const [testList, attemptList] = await Promise.all([
       apiRequest<MockTestItem[]>(url),
       apiRequest<MockAttemptItem[]>("/mock-tests/attempts"),
@@ -83,7 +90,7 @@ export const MockTestsPage: React.FC = () => {
 
   useEffect(() => {
     loadTests().catch((e) => setError(e instanceof Error ? e.message : "Load failed"));
-  }, [category]);
+  }, [category, difficultyFilter]);
 
   useEffect(() => {
     if (user?.role === "admin") {
@@ -125,6 +132,7 @@ export const MockTestsPage: React.FC = () => {
           duration_minutes: form.duration_minutes,
           marks_per_question: form.marks_per_question,
           negative_marks_per_wrong: form.negative_marks_per_wrong,
+          difficulty: form.difficulty === "all" ? null : form.difficulty,
           is_published: true,
         }),
       });
@@ -140,6 +148,7 @@ export const MockTestsPage: React.FC = () => {
         duration_minutes: 15,
         marks_per_question: 1.5,
         negative_marks_per_wrong: 0,
+        difficulty: "all",
       });
       await loadTests();
     } catch (err) {
@@ -206,6 +215,29 @@ export const MockTestsPage: React.FC = () => {
               }`}
             >
               {categoryLabels[cat] || cat}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-semibold text-slate-600">{t("கடின நிலை:", "Difficulty:")}</span>
+          {[
+            { key: "all", label: t("அனைத்தும் (Easy + Medium + Hard)", "All (Easy + Medium + Hard)") },
+            { key: "easy", label: t("எளிது (Easy)", "Easy") },
+            { key: "medium", label: t("நடுத்தரம் (Medium)", "Medium") },
+            { key: "hard", label: t("கடினம் (Hard)", "Hard") },
+          ].map((d) => (
+            <button
+              key={d.key}
+              type="button"
+              onClick={() => setDifficultyFilter(d.key)}
+              className={`px-3 py-1 rounded-lg text-xs font-semibold cursor-pointer ${
+                difficultyFilter === d.key
+                  ? "bg-teal-700 text-white"
+                  : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              {d.label}
             </button>
           ))}
         </div>
@@ -284,6 +316,19 @@ export const MockTestsPage: React.FC = () => {
                         -{test.negative_marks_per_wrong} {t("எதிர்மறை", "Neg.")}
                       </span>
                     </div>
+                    {test.difficulty_breakdown && (
+                      <div className="mt-2.5 flex flex-wrap gap-1.5 text-[11px] font-semibold">
+                        <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700">
+                          Easy: {test.difficulty_breakdown.easy}
+                        </span>
+                        <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-800">
+                          Med: {test.difficulty_breakdown.medium}
+                        </span>
+                        <span className="px-2 py-0.5 rounded bg-rose-50 text-rose-700">
+                          Hard: {test.difficulty_breakdown.hard}
+                        </span>
+                      </div>
+                    )}
                   </div>
                   <button
                     onClick={() => handleStartTest(test.id)}
@@ -449,6 +494,19 @@ export const MockTestsPage: React.FC = () => {
                   onChange={(e) => setForm({ ...form, negative_marks_per_wrong: Number(e.target.value) })}
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
                 />
+              </div>
+              <div className="col-span-2">
+                <label className="block text-xs text-slate-600 mb-1">{t("கடின நிலை", "Difficulty Mix")}</label>
+                <select
+                  value={form.difficulty}
+                  onChange={(e) => setForm({ ...form, difficulty: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+                >
+                  <option value="all">{t("சமநிலை (Easy + Medium + Hard)", "Balanced (Easy + Medium + Hard)")}</option>
+                  <option value="easy">Easy</option>
+                  <option value="medium">Medium</option>
+                  <option value="hard">Hard</option>
+                </select>
               </div>
             </div>
             <button type="submit" className="w-full py-2.5 rounded-xl bg-teal-700 text-white text-sm font-semibold cursor-pointer">

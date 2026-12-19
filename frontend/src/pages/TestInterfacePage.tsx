@@ -22,6 +22,7 @@ interface TestPayload {
     id: number;
     order: number;
     question_text_ta: string;
+    difficulty?: string;
     correct_answer?: string;
     options: Array<{ option_label: string; option_text_ta: string }>;
   }>;
@@ -281,9 +282,24 @@ export const TestInterfacePage: React.FC = () => {
         <div className="lg:col-span-8 bg-white rounded-2xl border border-slate-200 p-6 flex flex-col justify-between shadow-xs">
           <div className="space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700">
-                Q.{currentIndex + 1}
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700">
+                  Q.{currentIndex + 1}
+                </span>
+                {currentQ.difficulty && (
+                  <span
+                    className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full capitalize ${
+                      currentQ.difficulty === "hard"
+                        ? "bg-rose-50 text-rose-700 border border-rose-200"
+                        : currentQ.difficulty === "easy"
+                        ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                        : "bg-amber-50 text-amber-800 border border-amber-200"
+                    }`}
+                  >
+                    {currentQ.difficulty}
+                  </span>
+                )}
+              </div>
               <div className="flex items-center gap-2">
                 {answers[String(currentQ.id)] && (
                   <button

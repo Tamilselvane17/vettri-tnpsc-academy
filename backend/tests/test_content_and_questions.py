@@ -1,0 +1,150 @@
+import os
+from pathlib import Path
+import tempfile
+
+from fastapi.testclient import TestClient
+import pymupdf
+import pytest
+
+_tmp_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+os.environ["STORAGE_ROOT"] = _tmp_dir.name
+os.environ["DATABASE_URL"] = f"sqlite:///{Path(_tmp_dir.name, 'test_content_q.db').as_posix()}"
+os.environ["ENVIRONMENT"] = "development"
+
+from app.core.limiter import limiter  # noqa: E402
+from app.db.session import engine  # noqa: E402
+from app.main import app  # noqa: E402
+
+
+@pytest.fixture(scope="module")
+def client():
+    with TestClient(app) as test_client:
+        yield test_client
+    engine.dispose()
+    _tmp_dir.cleanup()
+
+
+def _make_pdf(pages: list[str]) -> bytes:
+    doc = pymupdf.open()
+    for text in pages:
+        page = doc.new_page()
+        page.insert_text((50, 72), text)
+    return doc.tobytes()
+
+
+def _create_q(client: TestClient, headers: dict, text: str, difficulty: str):
+    return client.post(
+        "/api/v1/questions",
+        headers=headers,
+        json={
+            "question_text_ta": text,
+            "category": "literature",
+            "difficulty": difficulty,
+            "question_format": "mcq",
+            "correct_answer": "A",
+            "explanation_ta": "விளக்கம்",
+            "publish_immediately": True,
+            "options": [
+                {"option_label": "A", "option_text_ta": "விடை 1", "is_correct": True, "display_order": 1},
+                {"option_label": "B", "option_text_ta": "விடை 2", "is_correct": False, "display_order": 2},
+                {"option_label": "C", "option_text_ta": "விடை 3", "is_correct": False, "display_order": 3},
+                {"option_label": "D", "option_text_ta": "விடை 4", "is_correct": False, "display_order": 4},
+            ],
+        },
+    )
+
+
+def test_extract_and_remove_pdf_only_keeps_contents(client):
+    limiter.reset()
+    admin_res = client.post(
+        "/api/v1/auth/login",
+        headers={"X-Forwarded-For": "198.51.100.51"},
+        json={"email": "admin@tamiltnpsc.academy", "password": "Admin@12345"},
+    )
+    assert admin_res.status_code == 200
+    headers = {"Authorization": f"Bearer {admin_res.json()['access_token']}"}
+
+    pdf_bytes = _make_pdf(
+        [
+            "Chapter 1: Thirukkural\nArathuppal deals with righteous living.",
+            "Chapter 2: Purananuru\nClassical Tamil poetry about valor and charity.",
+        ]
+    )
+    up = client.post(
+        "/api/v1/library/textbooks",
+        headers=headers,
+        data={"title_ta": "Test Govt Book", "standard_class": "7", "process_immediately": "false"},
+        files={"file": ("govt_book.pdf", pdf_bytes, "application/pdf")},
+    )
+    assert up.status_code == 201
+    book_id = up.json()["id"]
+    assert up.json()["has_pdf_file"] is True
+
+    # Extract content and remove ONLY the PDF file
+    rem = client.post(f"/api/v1/library/textbooks/{book_id}/extract-and-remove-pdf", headers=headers)
+    assert rem.status_code == 200
+    assert rem.json()["has_pdf_file"] is False
+    assert rem.json()["chunk_count"] >= 2
+    assert rem.json()["processing_status"] == "ready"
+
+    # Previewing the removed PDF must return 404, while search/chunks still work
+    assert client.get(f"/api/v1/library/textbooks/{book_id}/preview", headers=headers).status_code == 404
+    search = client.get("/api/v1/library/search?q=Purananuru", headers=headers)
+    assert search.status_code == 200
+    assert search.json()["total_hits"] >= 1
+
+
+def test_deduplicate_and_balanced_easy_medium_hard_selection(client):
+    limiter.reset()
+    admin_res = client.post(
+        "/api/v1/auth/login",
+        headers={"X-Forwarded-For": "198.51.100.52"},
+        json={"email": "admin@tamiltnpsc.academy", "password": "Admin@12345"},
+    )
+    headers = {"Authorization": f"Bearer {admin_res.json()['access_token']}"}
+    stu_res = client.post(
+        "/api/v1/auth/login",
+        headers={"X-Forwarded-For": "198.51.100.53"},
+        json={"email": "student@tamiltnpsc.academy", "password": "Student@12345"},
+    )
+    stu_headers = {"Authorization": f"Bearer {stu_res.json()['access_token']}"}
+
+    # Create easy, medium, hard + one near-duplicate question
+    assert _create_q(client, headers, "திருக்குறளை இயற்றியவர் யார்?", "easy").status_code == 201
+    assert _create_q(client, headers, "திருக்குறளை இயற்றியவர் யார் ?", "easy").status_code == 201
+    assert _create_q(client, headers, "சிலப்பதிகாரத்தின் ஆசிரியர் இளங்கோவடிகள் எந்த மரபைச் சேர்ந்தவர்?", "medium").status_code == 201
+    assert _create_q(client, headers, "தொல்காப்பியத்தில் பொருளதிகாரம் எத்தனை இயல்களைக் கொண்டுள்ளது?", "hard").status_code == 201
+
+    dedup = client.post("/api/v1/questions/deduplicate", headers=headers)
+    assert dedup.status_code == 200
+    assert dedup.json()["deleted_count"] >= 1
+
+    # Balanced practice returns easy, medium, and hard without duplicates
+    prac = client.post(
+        "/api/v1/practice/start",
+        headers=stu_headers,
+        json={"mode": "daily_10", "question_count": 3},
+    )
+    assert prac.status_code == 200
+    diffs = {q["difficulty"] for q in prac.json()["questions"]}
+    assert diffs == {"easy", "medium", "hard"}
+
+    # Filtered hard practice returns only hard
+    hard_prac = client.post(
+        "/api/v1/practice/start",
+        headers=stu_headers,
+        json={"mode": "random", "difficulty": "hard", "question_count": 5},
+    )
+    assert hard_prac.status_code == 200
+    assert all(q["difficulty"] == "hard" for q in hard_prac.json()["questions"])
+
+    # Mock test auto-balances difficulties and exposes difficulty_breakdown
+    mt = client.post(
+        "/api/v1/mock-tests",
+        headers=headers,
+        json={"title_ta": "Balanced Mock Test", "total_questions": 3, "duration_minutes": 10},
+    )
+    assert mt.status_code == 201
+    tests = client.get("/api/v1/mock-tests", headers=stu_headers).json()
+    created_mt = next(t for t in tests if t["id"] == mt.json()["id"])
+    assert created_mt["difficulty_breakdown"] == {"easy": 1, "medium": 1, "hard": 1}
