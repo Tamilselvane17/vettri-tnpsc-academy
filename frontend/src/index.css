@@ -1,7 +1,10 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Noto Sans Tamil", "Inter", system-ui, -apple-system, sans-serif;
+  --font-sans: "Anek Tamil", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-display: "Baloo Thambi 2", "Anek Tamil", "Plus Jakarta Sans", sans-serif;
+  --font-quote: "Kavivanar", "Anek Tamil", cursive;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
   --color-navy-900: #0F2342;
   --color-navy-800: #16325C;
   --color-navy-700: #1E427A;
@@ -15,8 +18,148 @@ body {
   font-family: var(--font-sans);
   background-color: #FAF9F6;
   color: #0F172A;
+  overflow-x: hidden;
+}
+
+h1, h2, h3, .font-tamil-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
+}
+
+.font-tamil-quote {
+  font-family: var(--font-quote);
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
 .tamil-leading {
-  line-height: 1.75;
+  line-height: 1.85;
+}
+
+/* --- 3D Perspective & Interactive Motion --- */
+.perspective-1200 {
+  perspective: 1200px;
+}
+
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+
+.backface-hidden {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.rotate-y-180 {
+  transform: rotateY(180deg);
+}
+
+.card-3d {
+  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.32s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease;
+  transform: perspective(1000px) translateZ(0);
+  will-change: transform;
+}
+
+.card-3d:hover {
+  transform: perspective(1000px) translateY(-4px) rotateX(1.5deg) translateZ(6px);
+  box-shadow: 0 18px 36px -14px rgba(15, 35, 66, 0.16), 0 6px 14px -6px rgba(13, 148, 136, 0.12);
+}
+
+.btn-3d {
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease, background-color 0.18s ease;
+  box-shadow: 0 6px 16px -6px rgba(15, 35, 66, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+.btn-3d:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 24px -8px rgba(13, 148, 136, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.btn-3d:active:not(:disabled) {
+  transform: translateY(1px) scale(0.99);
+}
+
+.glass-surface {
+  background: rgba(255, 255, 255, 0.84);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+@keyframes float3d {
+  0%, 100% {
+    transform: perspective(1000px) translateY(0px) rotateX(2deg) rotateY(-3deg);
+  }
+  50% {
+    transform: perspective(1000px) translateY(-10px) rotateX(-2deg) rotateY(3deg);
+  }
+}
+
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-8px) rotate(1.5deg);
+  }
+}
+
+@keyframes fadeSlideUp {
+  from {
+    opacity: 0;
+    transform: perspective(900px) translateY(16px) rotateX(3deg);
+  }
+  to {
+    opacity: 1;
+    transform: perspective(900px) translateY(0) rotateX(0deg);
+  }
+}
+
+@keyframes gradientShift {
+  0%, 100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+@keyframes orbitSpin {
+  from {
+    transform: rotateY(0deg) rotateX(14deg);
+  }
+  to {
+    transform: rotateY(360deg) rotateX(14deg);
+  }
+}
+
+.animate-float-3d {
+  animation: float3d 6s ease-in-out infinite;
+}
+
+.animate-float-slow {
+  animation: floatSlow 5s ease-in-out infinite;
+}
+
+.animate-fade-up {
+  animation: fadeSlideUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-gradient-flow {
+  background-size: 200% 200%;
+  animation: gradientShift 8s ease infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-float-3d,
+  .animate-float-slow,
+  .animate-fade-up,
+  .animate-gradient-flow {
+    animation: none !important;
+  }
+  .card-3d:hover {
+    transform: none;
+  }
 }

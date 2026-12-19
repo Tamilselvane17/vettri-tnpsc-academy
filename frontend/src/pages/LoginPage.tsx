@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { AlertCircle, GraduationCap, Lock, Mail } from "lucide-react";
+import { AlertCircle, GraduationCap, Lock, Mail, ShieldCheck } from "lucide-react";
+import { ApiError } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useLang } from "../context/LanguageContext";
 
@@ -11,6 +12,8 @@ export const LoginPage: React.FC = () => {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [otpCode, setOtpCode] = useState("");
+  const [needs2FA, setNeeds2FA] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -19,9 +22,12 @@ export const LoginPage: React.FC = () => {
     setError("");
     setSubmitting(true);
     try {
-      const user = await login(email, password);
+      const user = await login(email, password, needs2FA ? otpCode : undefined);
       navigate(user.role === "admin" ? "/admin/dashboard" : "/dashboard");
     } catch (err) {
+      if (err instanceof ApiError && err.requires2FA) {
+        setNeeds2FA(true);
+      }
       setError(err instanceof Error ? err.message : t("உள்நுழைவு தோல்வியடைந்தது.", "Login failed."));
     } finally {
       setSubmitting(false);
@@ -93,6 +99,7 @@ export const LoginPage: React.FC = () => {
                 <input
                   type="password"
                   required
+                  autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
@@ -100,6 +107,28 @@ export const LoginPage: React.FC = () => {
                 />
               </div>
             </div>
+
+            {needs2FA && (
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                  {t("2FA OTP குறியீடு (Authenticator App)", "2FA OTP Code (Authenticator App)")}
+                </label>
+                <div className="relative">
+                  <ShieldCheck className="w-4 h-4 text-teal-600 absolute left-3.5 top-3.5" />
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    required
+                    maxLength={6}
+                    value={otpCode}
+                    onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ""))}
+                    placeholder="6-digit code"
+                    className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-teal-400 text-sm tracking-widest font-mono focus:outline-none focus:ring-2 focus:ring-teal-600"
+                  />
+                </div>
+              </div>
+            )}
 
             <button
               type="submit"

@@ -3,7 +3,7 @@ from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.api.deps import get_current_admin, get_current_user
@@ -96,13 +96,26 @@ def create_mock_test(
             db.scalars(select(Question).where(Question.id.in_(payload.question_ids)))
         )
     else:
-        stmt = select(Question).where(Question.verification_status == VerificationStatus.PUBLISHED.value)
+        usage_subq = (
+            select(
+                MockTestQuestion.question_id,
+                func.count(MockTestQuestion.id).label("use_count"),
+            )
+            .group_by(MockTestQuestion.question_id)
+            .subquery()
+        )
+        stmt = (
+            select(Question)
+            .outerjoin(usage_subq, Question.id == usage_subq.c.question_id)
+            .where(Question.verification_status == VerificationStatus.PUBLISHED.value)
+        )
         if payload.standard_class is not None:
             stmt = stmt.where(Question.standard_class == payload.standard_class)
         if payload.chapter_id is not None:
             stmt = stmt.where(Question.chapter_id == payload.chapter_id)
         if payload.exam_year is not None:
             stmt = stmt.where(Question.exam_year == payload.exam_year)
+        stmt = stmt.order_by(func.coalesce(usage_subq.c.use_count, 0).asc(), Question.id.asc())
         selected_questions = list(db.scalars(stmt.limit(payload.total_questions)))
 
     if not selected_questions:
@@ -272,6 +285,8 @@ def start_or_resume_mock_test(
         expires_at = expires_at.replace(tzinfo=timezone.utc)
     remaining_seconds = max(0, int((expires_at - now).total_seconds()))
 
+    sound_enabled = float(test.max_marks) < 15.0
+
     return {
         "attempt_id": attempt.id,
         "mock_test": {
@@ -282,6 +297,7 @@ def start_or_resume_mock_test(
             "max_marks": test.max_marks,
             "marks_per_question": test.marks_per_question,
             "negative_marks_per_wrong": test.negative_marks_per_wrong,
+            "sound_feedback_enabled": sound_enabled,
         },
         "remaining_seconds": remaining_seconds,
         "saved_state": attempt.saved_state_json or {"answers": {}, "marked_for_review": []},
@@ -291,6 +307,7 @@ def start_or_resume_mock_test(
                 "order": link.question_order,
                 "question_text_ta": q_map[link.question_id].question_text_ta,
                 "question_format": q_map[link.question_id].question_format,
+                **({"correct_answer": q_map[link.question_id].correct_answer} if sound_enabled else {}),
                 "options": [
                     {
                         "id": opt.id,
@@ -463,24 +480,38 @@ def get_mock_test_result(
 
     review = []
     for ans in answers:
-        q = db.get(Question, ans.question_id)
+        q = db.scalar(select(Question).options(joinedload(Question.options)).where(Question.id == ans.question_id))
         if not q:
             continue
         ch_title = None
         if q.chapter_id:
             ch = db.get(TextbookChapter, q.chapter_id)
             ch_title = ch.title_ta if ch else None
+        sorted_opts = sorted(q.options, key=lambda o: o.display_order)
+        opt_map = {o.option_label.strip().upper(): o.option_text_ta for o in sorted_opts}
+        sel_key = (ans.selected_answer or "").strip().upper()
+        cor_key = q.correct_answer.strip().upper()
         review.append(
             {
                 "question_id": q.id,
                 "question_text_ta": q.question_text_ta,
                 "selected_answer": ans.selected_answer,
+                "selected_answer_text": opt_map.get(sel_key) if sel_key else None,
                 "correct_answer": q.correct_answer,
+                "correct_answer_text": opt_map.get(cor_key),
                 "is_correct": ans.is_correct,
                 "explanation_ta": q.explanation_ta,
                 "standard_class": q.standard_class,
                 "chapter_title_ta": ch_title,
                 "page_number": q.page_number,
+                "options": [
+                    {
+                        "option_label": o.option_label,
+                        "option_text_ta": o.option_text_ta,
+                        "is_correct": o.is_correct,
+                    }
+                    for o in sorted_opts
+                ],
             }
         )
 

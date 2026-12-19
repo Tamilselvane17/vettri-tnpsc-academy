@@ -105,27 +105,103 @@ def _ocr_page_image(page: pymupdf.Page, dpi: int = 300) -> str:
         return ""
 
 
+WATERMARK_LINE_RE = re.compile(r"^.*(?:athiyamanteam\.com|TNPSC Exam\s*-\s*Video Class).*$", re.IGNORECASE)
+PUA_AND_CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ue000-\uf8ff\ufffd]")
+
+
 def _sanitize_text(text: str) -> str:
     cleaned = text.replace("\x00", "").replace("\u200b", "").replace("\u200c", "")
+    cleaned = cleaned.replace("\uf0d8", "• ").replace("\x07", " ")
+    cleaned = PUA_AND_CONTROL_RE.sub("", cleaned)
     return cleaned.encode("utf-8", "ignore").decode("utf-8")
+
+
+def reflow_tamil_text(text: str) -> str:
+    """Clean watermarks, broken glyphs, and narrow-column mid-word line breaks while keeping paragraphs."""
+    sanitized = _sanitize_text(text)
+    cleaned_lines: list[tuple[str, bool]] = []
+    for raw_line in sanitized.splitlines():
+        had_trailing_space = raw_line.endswith((" ", "\t"))
+        line = re.sub(r"[ \t]+", " ", raw_line).strip()
+        if not line or WATERMARK_LINE_RE.match(line):
+            if cleaned_lines and cleaned_lines[-1][0] != "":
+                cleaned_lines.append(("", False))
+            continue
+        cleaned_lines.append((line, had_trailing_space))
+
+    # Merge narrow-column broken lines where previous line doesn't end a sentence/heading
+    paragraphs: list[str] = []
+    buf = ""
+    prev_had_space = True
+    tamil_char_re = re.compile(r"[\u0B80-\u0BFF]")
+    tamil_sign_re = re.compile(r"[\u0BBE-\u0BCD]")
+    sentence_end_re = re.compile(r"[.!?…:;|•\-–\d\)]$")
+    for line, had_space in cleaned_lines:
+        if line == "":
+            if buf:
+                paragraphs.append(buf.strip())
+                buf = ""
+            prev_had_space = True
+            continue
+        if not buf:
+            buf = line
+            prev_had_space = had_space
+            continue
+        prev_ends_sentence = bool(sentence_end_re.search(buf))
+        is_short_fragment = len(buf.split()[-1]) <= 6 and len(line) <= 28
+        if not prev_ends_sentence and (len(line) < 42 or is_short_fragment or tamil_char_re.match(line[0])):
+            last_tok = buf.split()[-1]
+            first_tok = line.split()[0]
+            starts_with_sign = bool(tamil_sign_re.match(line[0]))
+            mid_word_split = starts_with_sign or (
+                not prev_had_space
+                and len(last_tok) <= 6
+                and tamil_char_re.search(last_tok)
+                and tamil_char_re.search(first_tok)
+            )
+            if mid_word_split:
+                buf = f"{buf}{line}"
+            else:
+                buf = f"{buf} {line}"
+        else:
+            paragraphs.append(buf.strip())
+            buf = line
+        prev_had_space = had_space
+    if buf:
+        paragraphs.append(buf.strip())
+    return "\n\n".join(p for p in paragraphs if p)
+
+
+def _needs_ocr_fallback(text: str, min_chars_for_text: int, ocr_if_no_tamil: bool) -> bool:
+    tamil_re = re.compile(r"[\u0B80-\u0BFF]")
+    stripped = WATERMARK_LINE_RE.sub("", text).strip()
+    if len(stripped) < min_chars_for_text:
+        return True
+    if ocr_if_no_tamil and not tamil_re.search(stripped) and len(stripped) < 80:
+        return True
+    # Trigger OCR when replacement glyphs or control/PUA corruption appear
+    corrupt_count = len(re.findall(r"[\ufffd\ue000-\uf8ff\x07]", text))
+    if corrupt_count >= 3:
+        return True
+    return False
 
 
 def extract_pdf_pages(
     file_path: Path,
     min_chars_for_text: int = 30,
-    ocr_if_no_tamil: bool = False,
+    ocr_if_no_tamil: bool = True,
 ) -> tuple[int, list[ExtractedPage]]:
     pages: list[ExtractedPage] = []
     tamil_re = re.compile(r"[\u0B80-\u0BFF]")
     with pymupdf.open(file_path) as doc:
         total_pages = len(doc)
         for index, page in enumerate(doc, start=1):
-            text = _sanitize_text((page.get_text("text") or "").strip())
+            raw_text = (page.get_text("text") or "").strip()
+            text = reflow_tamil_text(raw_text)
             method = ExtractionMethod.PYMUPDF.value
-            needs_ocr = len(text) < min_chars_for_text or (ocr_if_no_tamil and not tamil_re.search(text))
-            if needs_ocr:
-                ocr_text = _sanitize_text(_ocr_page_image(page))
-                if ocr_text and (len(ocr_text) > len(text) or (ocr_if_no_tamil and tamil_re.search(ocr_text))):
+            if _needs_ocr_fallback(raw_text, min_chars_for_text, ocr_if_no_tamil):
+                ocr_text = reflow_tamil_text(_ocr_page_image(page))
+                if ocr_text and (len(ocr_text) > len(text) or tamil_re.search(ocr_text)):
                     text = ocr_text
                     method = ExtractionMethod.OCR.value
             pages.append(ExtractedPage(page_number=index, text=text, extraction_method=method))

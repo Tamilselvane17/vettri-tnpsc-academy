@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: tamil-tnpsc-academy
+    name: vettri-tnpsc-academy
     runtime: docker
     plan: starter
     healthCheckPath: /api/v1/health
@@ -22,7 +22,7 @@ services:
       - key: GEMINI_API_KEY
         sync: false
       - key: CORS_ORIGINS
-        value: https://tamil-tnpsc-academy.onrender.com
+        value: https://vettri-tnpsc-academy.onrender.com
 
 databases:
   - name: tamil-tnpsc-db

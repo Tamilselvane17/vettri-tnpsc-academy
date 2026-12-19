@@ -234,7 +234,7 @@ export const DigitalLibraryPage: React.FC = () => {
           ) : (
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {filteredBooks.map((book) => (
-                <div key={book.id} className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-col justify-between">
+                <div key={book.id} className="card-3d bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-col justify-between">
                   <div>
                     <div className="flex items-center justify-between gap-2 mb-2">
                       <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-teal-50 text-teal-800 border border-teal-200">
@@ -268,7 +268,7 @@ export const DigitalLibraryPage: React.FC = () => {
                   <div className={`mt-4 grid gap-2 ${book.has_pdf_file ? "grid-cols-2" : "grid-cols-1"}`}>
                     <Link
                       to={`/library/read/textbook/${book.id}`}
-                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#0F2342] hover:bg-[#16325C] text-white text-xs sm:text-sm font-semibold transition-colors"
+                      className="btn-3d inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#0F2342] hover:bg-[#16325C] text-white text-xs sm:text-sm font-semibold transition-colors"
                     >
                       <BookOpen className="w-4 h-4" />
                       {t("நூலைப் படி", "Read Book")}
@@ -301,7 +301,7 @@ export const DigitalLibraryPage: React.FC = () => {
           ) : (
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {filteredPapers.map((paper) => (
-                <div key={paper.id} className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-col justify-between">
+                <div key={paper.id} className="card-3d bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-col justify-between">
                   <div>
                     <div className="flex items-center justify-between gap-2 mb-2">
                       <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#0F2342]/10 text-[#0F2342]">
@@ -319,7 +319,7 @@ export const DigitalLibraryPage: React.FC = () => {
                   <div className={`mt-4 grid gap-2 ${paper.has_pdf_file ? "grid-cols-2" : "grid-cols-1"}`}>
                     <Link
                       to={`/library/read/question_paper/${paper.id}`}
-                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#0F2342] hover:bg-[#16325C] text-white text-xs sm:text-sm font-semibold transition-colors"
+                      className="btn-3d inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#0F2342] hover:bg-[#16325C] text-white text-xs sm:text-sm font-semibold transition-colors"
                     >
                       <BookOpen className="w-4 h-4" />
                       {t("வினாத்தாள் படி", "Read Paper")}

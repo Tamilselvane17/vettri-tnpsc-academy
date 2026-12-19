@@ -3,7 +3,8 @@ from typing import Optional
 import uuid
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, UploadFile, status
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
+import pymupdf
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session, joinedload
 
@@ -31,10 +32,12 @@ from app.services.embedding_service import (
     store_chunk_embeddings,
 )
 from app.services.pdf_processor import (
+    _ocr_page_image,
     _resolve_chapter_for_page,
     compute_sha256,
     process_question_paper_document,
     process_textbook_document,
+    reflow_tamil_text,
 )
 
 router = APIRouter(prefix="/library", tags=["Digital Library"])
@@ -493,25 +496,152 @@ def delete_chapter(
 def _aggregate_chunks_by_page(
     chunks: list[DocumentChunk],
     chapters_by_id: dict[int, TextbookChapter],
+    total_pages: int = 0,
+    chapters_list: Optional[list[TextbookChapter]] = None,
 ) -> list[BookReaderPageOut]:
     grouped: dict[int, list[DocumentChunk]] = {}
     for ch in chunks:
         grouped.setdefault(ch.page_number, []).append(ch)
     pages: list[BookReaderPageOut] = []
-    for page_num in sorted(grouped.keys()):
-        items = sorted(grouped[page_num], key=lambda item: item.chunk_index)
-        first = items[0]
-        chap = chapters_by_id.get(first.chapter_id) if first.chapter_id else None
-        pages.append(
-            BookReaderPageOut(
-                page_number=page_num,
-                chapter_id=first.chapter_id,
-                chapter_title_ta=chap.title_ta if chap else None,
-                content_text="\n\n".join(item.content_text for item in items),
-                extraction_method=first.extraction_method,
+    if total_pages > 0:
+        for page_num in range(1, total_pages + 1):
+            items = sorted(grouped.get(page_num, []), key=lambda item: item.chunk_index)
+            first = items[0] if items else None
+            chap = chapters_by_id.get(first.chapter_id) if (first and first.chapter_id) else None
+            if not chap and chapters_list:
+                resolved_cid = _resolve_chapter_for_page(chapters_list, page_num)
+                chap = chapters_by_id.get(resolved_cid) if resolved_cid else None
+            combined = "\n\n".join(
+                reflow_tamil_text(item.content_text) for item in items if item.content_text
+            ).strip()
+            pages.append(
+                BookReaderPageOut(
+                    page_number=page_num,
+                    chapter_id=chap.id if chap else (first.chapter_id if first else None),
+                    chapter_title_ta=chap.title_ta if chap else None,
+                    content_text=combined,
+                    extraction_method=first.extraction_method if first else "pdf_image",
+                )
+            )
+    else:
+        for page_num in sorted(grouped.keys()):
+            items = sorted(grouped[page_num], key=lambda item: item.chunk_index)
+            first = items[0]
+            chap = chapters_by_id.get(first.chapter_id) if first.chapter_id else None
+            if not chap and chapters_list:
+                resolved_cid = _resolve_chapter_for_page(chapters_list, page_num)
+                chap = chapters_by_id.get(resolved_cid) if resolved_cid else None
+            combined = "\n\n".join(
+                reflow_tamil_text(item.content_text) for item in items if item.content_text
+            ).strip()
+            pages.append(
+                BookReaderPageOut(
+                    page_number=page_num,
+                    chapter_id=chap.id if chap else first.chapter_id,
+                    chapter_title_ta=chap.title_ta if chap else None,
+                    content_text=combined,
+                    extraction_method=first.extraction_method,
+                )
+            )
+    return pages
+
+
+def _render_pdf_page_png(file_path_str: str, page_number: int) -> bytes:
+    file_path = Path(file_path_str)
+    if not file_path.is_file():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="PDF கோப்பு சேமிப்பகத்தில் இல்லை.")
+    with pymupdf.open(file_path) as doc:
+        if page_number < 1 or page_number > len(doc):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="பக்கம் கிடைக்கவில்லை.")
+        pix = doc[page_number - 1].get_pixmap(dpi=165)
+        return pix.tobytes("png")
+
+
+@router.get("/textbooks/{textbook_id}/page-image/{page_number}")
+def get_textbook_page_image(
+    textbook_id: int,
+    page_number: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    book = db.get(Textbook, textbook_id)
+    if not book:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="பாடநூல் கிடைக்கவில்லை.")
+    if current_user.role != UserRole.ADMIN.value and not (book.is_active and book.is_authorized):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="அனுமதி இல்லை.")
+    png_bytes = _render_pdf_page_png(book.file_path, page_number)
+    return Response(content=png_bytes, media_type="image/png", headers={"Cache-Control": "private, max-age=3600"})
+
+
+@router.get("/question-papers/{paper_id}/page-image/{page_number}")
+def get_question_paper_page_image(
+    paper_id: int,
+    page_number: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    paper = db.get(QuestionPaper, paper_id)
+    if not paper:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="வினாத்தாள் கிடைக்கவில்லை.")
+    if current_user.role != UserRole.ADMIN.value and not (paper.is_active and paper.is_authorized):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="அனுமதி இல்லை.")
+    png_bytes = _render_pdf_page_png(paper.file_path, page_number)
+    return Response(content=png_bytes, media_type="image/png", headers={"Cache-Control": "private, max-age=3600"})
+
+
+@router.post("/textbooks/{textbook_id}/ocr-page/{page_number}", response_model=BookReaderPageOut)
+def ocr_textbook_single_page(
+    textbook_id: int,
+    page_number: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    book = db.scalar(select(Textbook).options(joinedload(Textbook.chapters)).where(Textbook.id == textbook_id))
+    if not book:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="பாடநூல் கிடைக்கவில்லை.")
+    if current_user.role != UserRole.ADMIN.value and not (book.is_active and book.is_authorized):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="அனுமதி இல்லை.")
+    file_path = Path(book.file_path)
+    if not file_path.is_file():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="PDF கோப்பு கிடைக்கவில்லை.")
+
+    with pymupdf.open(file_path) as doc:
+        if page_number < 1 or page_number > len(doc):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="பக்கம் கிடைக்கவில்லை.")
+        ocr_text = reflow_tamil_text(_ocr_page_image(doc[page_number - 1], dpi=260))
+
+    chap_id = _resolve_chapter_for_page(book.chapters, page_number)
+    chap = next((c for c in book.chapters if c.id == chap_id), None)
+    if ocr_text:
+        db.execute(
+            delete(DocumentChunk).where(
+                DocumentChunk.textbook_id == textbook_id,
+                DocumentChunk.page_number == page_number,
             )
         )
-    return pages
+        chunk = DocumentChunk(
+            source_type=DocumentSourceType.TEXTBOOK.value,
+            textbook_id=textbook_id,
+            chapter_id=chap_id,
+            page_number=page_number,
+            chunk_index=page_number * 100 + 1,
+            content_text=ocr_text,
+            token_count=max(1, len(ocr_text.split())),
+            extraction_method="ocr",
+            metadata_json={"standard_class": book.standard_class, "title_ta": book.title_ta},
+        )
+        db.add(chunk)
+        db.flush()
+        store_chunk_embeddings(db, [chunk])
+        db.commit()
+
+    return BookReaderPageOut(
+        page_number=page_number,
+        chapter_id=chap_id,
+        chapter_title_ta=chap.title_ta if chap else None,
+        content_text=ocr_text,
+        extraction_method="ocr",
+    )
 
 
 @router.get("/textbooks/{textbook_id}/read", response_model=BookReaderResponse)
@@ -543,7 +673,12 @@ def read_textbook_content(
 
     chunks = list(db.scalars(stmt))
     chapters_by_id = {ch.id: ch for ch in book.chapters}
-    pages = _aggregate_chunks_by_page(chunks, chapters_by_id)
+    pages = _aggregate_chunks_by_page(
+        chunks,
+        chapters_by_id,
+        total_pages=book.total_pages if Path(book.file_path).is_file() else 0,
+        chapters_list=list(book.chapters),
+    )
 
     return BookReaderResponse(
         source_type=DocumentSourceType.TEXTBOOK.value,
@@ -554,6 +689,58 @@ def read_textbook_content(
         total_pages=book.total_pages,
         chapters=[ChapterOut.model_validate(ch) for ch in book.chapters],
         pages=pages,
+    )
+
+
+@router.post("/question-papers/{paper_id}/ocr-page/{page_number}", response_model=BookReaderPageOut)
+def ocr_question_paper_single_page(
+    paper_id: int,
+    page_number: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    paper = db.get(QuestionPaper, paper_id)
+    if not paper:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="வினாத்தாள் கிடைக்கவில்லை.")
+    if current_user.role != UserRole.ADMIN.value and not (paper.is_active and paper.is_authorized):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="அனுமதி இல்லை.")
+    file_path = Path(paper.file_path)
+    if not file_path.is_file():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="PDF கோப்பு கிடைக்கவில்லை.")
+
+    with pymupdf.open(file_path) as doc:
+        if page_number < 1 or page_number > len(doc):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="பக்கம் கிடைக்கவில்லை.")
+        ocr_text = reflow_tamil_text(_ocr_page_image(doc[page_number - 1], dpi=260))
+
+    if ocr_text:
+        db.execute(
+            delete(DocumentChunk).where(
+                DocumentChunk.question_paper_id == paper_id,
+                DocumentChunk.page_number == page_number,
+            )
+        )
+        chunk = DocumentChunk(
+            source_type=DocumentSourceType.QUESTION_PAPER.value,
+            question_paper_id=paper_id,
+            page_number=page_number,
+            chunk_index=page_number * 100 + 1,
+            content_text=ocr_text,
+            token_count=max(1, len(ocr_text.split())),
+            extraction_method="ocr",
+            metadata_json={"exam_name": paper.exam_name, "exam_year": paper.exam_year, "title_ta": paper.title_ta},
+        )
+        db.add(chunk)
+        db.flush()
+        store_chunk_embeddings(db, [chunk])
+        db.commit()
+
+    return BookReaderPageOut(
+        page_number=page_number,
+        chapter_id=None,
+        chapter_title_ta=None,
+        content_text=ocr_text,
+        extraction_method="ocr",
     )
 
 
@@ -582,7 +769,11 @@ def read_question_paper_content(
         stmt = stmt.where(DocumentChunk.page_number <= page_to)
 
     chunks = list(db.scalars(stmt))
-    pages = _aggregate_chunks_by_page(chunks, {})
+    pages = _aggregate_chunks_by_page(
+        chunks,
+        {},
+        total_pages=paper.total_pages if Path(paper.file_path).is_file() else 0,
+    )
 
     return BookReaderResponse(
         source_type=DocumentSourceType.QUESTION_PAPER.value,

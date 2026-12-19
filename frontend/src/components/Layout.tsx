@@ -123,12 +123,12 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
       <aside className="hidden md:flex md:w-72 md:flex-col bg-[#0F2342] text-white shrink-0">
         <div className="p-6 border-b border-white/10">
           <Link to={isAdmin ? "/admin/dashboard" : "/dashboard"} className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-teal-600 flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-teal-400 to-teal-600 flex items-center justify-center shrink-0 shadow-lg shadow-teal-900/40">
               <GraduationCap className="w-6 h-6 text-white" />
             </div>
             <div>
-              <p className="font-bold text-base leading-tight">தமிழ் TNPSC Academy</p>
-              <p className="text-xs text-teal-300 mt-0.5">படி · பயிற்சி செய் · வெற்றி பெறு</p>
+              <p className="font-tamil-display font-bold text-base leading-tight tracking-tight">தமிழ் TNPSC Academy</p>
+              <p className="font-tamil-quote text-xs text-teal-300 mt-0.5">படி · பயிற்சி செய் · வெற்றி பெறு</p>
             </div>
           </Link>
         </div>
@@ -155,10 +155,10 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
               <Link
                 key={item.to}
                 to={item.to}
-                className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${
+                className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 ${
                   active
-                    ? "bg-teal-600 text-white shadow-sm"
-                    : "text-slate-200 hover:bg-white/10 hover:text-white"
+                    ? "bg-gradient-to-r from-teal-500 to-teal-600 text-white shadow-md shadow-teal-950/30 translate-x-0.5"
+                    : "text-slate-200 hover:bg-white/10 hover:text-white hover:translate-x-0.5"
                 }`}
               >
                 <Icon className="w-4 h-4 shrink-0" />
@@ -249,7 +249,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
       )}
 
       {/* Main Content */}
-      <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+      <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto animate-fade-up">
         {children}
       </main>
     </div>

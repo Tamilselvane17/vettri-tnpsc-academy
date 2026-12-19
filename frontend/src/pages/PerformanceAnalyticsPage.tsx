@@ -13,6 +13,7 @@ import {
   YAxis,
 } from "recharts";
 import { apiRequest } from "../api/client";
+import { AnimatedCounter, Tilt3DCard } from "../components/Interactive3D";
 import { AppLayout } from "../components/Layout";
 import { useLang } from "../context/LanguageContext";
 
@@ -68,22 +69,30 @@ export const PerformanceAnalyticsPage: React.FC = () => {
         ) : (
           <>
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="bg-white rounded-2xl border border-slate-200 p-5">
+              <Tilt3DCard className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
                 <p className="text-xs text-slate-500">{t("ஒட்டுமொத்த துல்லியம்", "Overall Accuracy")}</p>
-                <p className="text-2xl font-bold text-teal-700 mt-1">{data.overall_accuracy_pct}%</p>
-              </div>
-              <div className="bg-white rounded-2xl border border-slate-200 p-5">
+                <p className="text-2xl font-bold text-teal-700 mt-1">
+                  <AnimatedCounter value={data.overall_accuracy_pct} decimals={1} suffix="%" />
+                </p>
+              </Tilt3DCard>
+              <Tilt3DCard className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
                 <p className="text-xs text-slate-500">{t("பதிலளித்த வினாக்கள்", "Questions Attempted")}</p>
-                <p className="text-2xl font-bold text-[#0F2342] mt-1">{data.total_questions_answered}</p>
-              </div>
-              <div className="bg-white rounded-2xl border border-slate-200 p-5">
+                <p className="text-2xl font-bold text-[#0F2342] mt-1">
+                  <AnimatedCounter value={data.total_questions_answered} />
+                </p>
+              </Tilt3DCard>
+              <Tilt3DCard className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
                 <p className="text-xs text-slate-500">{t("ஒரு வினாவிற்கு நேரம்", "Avg Time / Question")}</p>
-                <p className="text-2xl font-bold text-[#0F2342] mt-1">{data.avg_time_per_question_sec}s</p>
-              </div>
-              <div className="bg-white rounded-2xl border border-slate-200 p-5">
+                <p className="text-2xl font-bold text-[#0F2342] mt-1">
+                  <AnimatedCounter value={data.avg_time_per_question_sec} decimals={1} suffix="s" />
+                </p>
+              </Tilt3DCard>
+              <Tilt3DCard className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
                 <p className="text-xs text-slate-500">{t("தொடர் நாட்கள் (14d)", "Consistency (14d)")}</p>
-                <p className="text-2xl font-bold text-[#0F2342] mt-1">{data.learning_consistency_days_14} / 14</p>
-              </div>
+                <p className="text-2xl font-bold text-[#0F2342] mt-1 font-mono-num">
+                  <AnimatedCounter value={data.learning_consistency_days_14} /> / 14
+                </p>
+              </Tilt3DCard>
             </div>
 
             {/* AI Recommendations */}

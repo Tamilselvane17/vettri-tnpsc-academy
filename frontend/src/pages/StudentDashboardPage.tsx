@@ -20,6 +20,7 @@ import {
   YAxis,
 } from "recharts";
 import { apiRequest } from "../api/client";
+import { AnimatedCounter, Tilt3DCard } from "../components/Interactive3D";
 import { AppLayout } from "../components/Layout";
 import { useAuth } from "../context/AuthContext";
 import { useLang } from "../context/LanguageContext";
@@ -80,24 +81,24 @@ export const StudentDashboardPage: React.FC = () => {
     <AppLayout>
       <div className="space-y-6">
         {/* Welcome Banner */}
-        <div className="bg-[#0F2342] text-white rounded-2xl p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-sm">
+        <div className="relative overflow-hidden bg-gradient-to-r from-[#0F2342] via-[#16325C] to-teal-900 animate-gradient-flow text-white rounded-2xl p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-lg shadow-[#0F2342]/15">
           <div>
             <p className="text-teal-300 text-xs sm:text-sm font-medium">
               {t("வணக்கம்", "Welcome back")} · {summary?.target_exam || user?.student_profile?.target_exam}
             </p>
-            <h1 className="text-xl sm:text-2xl font-bold mt-1">
+            <h1 className="font-tamil-display text-xl sm:text-2xl font-bold mt-1">
               {t(`நல்வரவு, ${user?.full_name}!`, `Welcome, ${user?.full_name}!`)}
             </h1>
-            <p className="text-slate-300 text-sm mt-1 tamil-leading">
+            <p className="font-tamil-quote text-teal-100 text-sm sm:text-base mt-1 tamil-leading">
               {t(
-                "இன்றைய இலக்கை அடைய தினமும் சிறிது நேரம் பயிற்சி செய்யுங்கள்.",
+                "“முயற்சி திருவினை ஆக்கும்” — இன்றைய இலக்கை நிறைவேற்றுங்கள்.",
                 "Stay consistent with your daily Tamil preparation target."
               )}
             </p>
           </div>
           <Link
             to="/library"
-            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-semibold text-sm transition-colors shrink-0"
+            className="btn-3d inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-semibold text-sm transition-colors shrink-0"
           >
             <BookOpen className="w-4 h-4" />
             {t("பாடநூல்களைப் படி", "Open Digital Library")}
@@ -120,56 +121,58 @@ export const StudentDashboardPage: React.FC = () => {
           <>
             {/* KPI Cards */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+              <Tilt3DCard className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
                 <div className="flex items-center justify-between text-slate-500 text-xs font-medium">
                   <span>{t("இன்றைய இலக்கு", "Today's Target")}</span>
                   <Target className="w-4 h-4 text-teal-600" />
                 </div>
-                <p className="text-2xl font-bold text-[#0F2342] mt-2">
-                  {summary.today_questions_attempted} / {summary.daily_question_goal}
+                <p className="text-2xl font-bold text-[#0F2342] mt-2 font-mono-num">
+                  <AnimatedCounter value={summary.today_questions_attempted} /> / {summary.daily_question_goal}
                 </p>
                 <p className="text-xs text-slate-500 mt-1">
                   {summary.today_study_minutes} / {summary.daily_study_goal_minutes} {t("நிமிடங்கள்", "mins")}
                 </p>
-              </div>
+              </Tilt3DCard>
 
-              <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+              <Tilt3DCard className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
                 <div className="flex items-center justify-between text-slate-500 text-xs font-medium">
                   <span>{t("துல்லிய சதவீதம்", "Accuracy")}</span>
                   <TrendingUp className="w-4 h-4 text-teal-600" />
                 </div>
-                <p className="text-2xl font-bold text-teal-700 mt-2">{summary.accuracy_pct}%</p>
-                <p className="text-xs text-slate-500 mt-1">
-                  {t("மொத்த புள்ளிகள்:", "Total Points:")} {summary.total_points}
+                <p className="text-2xl font-bold text-teal-700 mt-2">
+                  <AnimatedCounter value={summary.accuracy_pct} decimals={1} suffix="%" />
                 </p>
-              </div>
+                <p className="text-xs text-slate-500 mt-1">
+                  {t("மொத்த புள்ளிகள்:", "Total Points:")} <strong className="font-mono-num">{summary.total_points}</strong>
+                </p>
+              </Tilt3DCard>
 
-              <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+              <Tilt3DCard className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
                 <div className="flex items-center justify-between text-slate-500 text-xs font-medium">
                   <span>{t("தொடர் கற்றல் (Streak)", "Learning Streak")}</span>
-                  <Flame className="w-4 h-4 text-amber-500" />
+                  <Flame className="w-4 h-4 text-amber-500 animate-bounce" />
                 </div>
                 <p className="text-2xl font-bold text-[#0F2342] mt-2">
-                  {summary.current_streak} {t("நாட்கள்", "days")}
+                  <AnimatedCounter value={summary.current_streak} /> {t("நாட்கள்", "days")}
                 </p>
                 <p className="text-xs text-slate-500 mt-1">
                   <Clock className="w-3 h-3 inline mr-1" />
                   {summary.total_study_minutes} {t("நிமிடம் மொத்தம்", "mins total")}
                 </p>
-              </div>
+              </Tilt3DCard>
 
-              <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+              <Tilt3DCard className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
                 <div className="flex items-center justify-between text-slate-500 text-xs font-medium">
                   <span>{t("இயல்கள் நிலை", "Chapters Status")}</span>
                   <CheckCircle2 className="w-4 h-4 text-teal-600" />
                 </div>
-                <p className="text-2xl font-bold text-[#0F2342] mt-2">
-                  {summary.completed_chapters} / {summary.total_chapters}
+                <p className="text-2xl font-bold text-[#0F2342] mt-2 font-mono-num">
+                  <AnimatedCounter value={summary.completed_chapters} /> / {summary.total_chapters}
                 </p>
                 <p className="text-xs text-slate-500 mt-1">
                   {summary.pending_chapters} {t("நிலுவையில் உள்ளன", "pending")}
                 </p>
-              </div>
+              </Tilt3DCard>
             </div>
 
             {/* Chart & Recommendations */}

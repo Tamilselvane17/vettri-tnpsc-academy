@@ -103,5 +103,7 @@ def toggle_student_active(
     if not student or student.role != UserRole.STUDENT.value:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="மாணவர் கிடைக்கவில்லை.")
     student.is_active = not student.is_active
+    if not student.is_active:
+        student.token_version += 1
     db.commit()
     return {"id": student.id, "is_active": student.is_active}

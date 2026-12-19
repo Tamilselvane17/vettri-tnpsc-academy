@@ -40,6 +40,11 @@ def get_current_user(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="பயனர் கணக்கு செயலில் இல்லை.",
         )
+    if payload.get("tv", 0) != user.token_version:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="உள்நுழைவு அமர்வு காலாவதியானது. தயவுசெய்து மீண்டும் உள்நுழையவும்.",
+        )
     return user
 
 

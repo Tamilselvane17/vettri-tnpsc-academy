@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Award, Flame, Medal, Trophy } from "lucide-react";
 import { apiRequest } from "../api/client";
+import { AnimatedCounter, Tilt3DCard } from "../components/Interactive3D";
 import { AppLayout } from "../components/Layout";
 import { useLang } from "../context/LanguageContext";
 
@@ -61,21 +62,25 @@ export const LeaderboardPage: React.FC = () => {
         </div>
 
         <div className="grid grid-cols-3 gap-4">
-          <div className="bg-white rounded-2xl border border-slate-200 p-5">
+          <Tilt3DCard className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
             <p className="text-xs text-slate-500">{t("மொத்த புள்ளிகள்", "Total Points")}</p>
-            <p className="text-2xl font-bold text-[#0F2342] mt-1">{stats.total_points}</p>
-          </div>
-          <div className="bg-white rounded-2xl border border-slate-200 p-5">
+            <p className="text-2xl font-bold text-[#0F2342] mt-1">
+              <AnimatedCounter value={stats.total_points} />
+            </p>
+          </Tilt3DCard>
+          <Tilt3DCard className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
             <p className="text-xs text-slate-500">{t("தற்போதைய தொடர்ச்சி", "Current Streak")}</p>
             <p className="text-2xl font-bold text-teal-700 mt-1 flex items-center gap-1.5">
-              <Flame className="w-5 h-5 text-amber-500" />
-              {stats.current_streak}d
+              <Flame className="w-5 h-5 text-amber-500 animate-bounce" />
+              <AnimatedCounter value={stats.current_streak} suffix="d" />
             </p>
-          </div>
-          <div className="bg-white rounded-2xl border border-slate-200 p-5">
+          </Tilt3DCard>
+          <Tilt3DCard className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
             <p className="text-xs text-slate-500">{t("நீண்ட தொடர்ச்சி", "Longest Streak")}</p>
-            <p className="text-2xl font-bold text-[#0F2342] mt-1">{stats.longest_streak}d</p>
-          </div>
+            <p className="text-2xl font-bold text-[#0F2342] mt-1">
+              <AnimatedCounter value={stats.longest_streak} suffix="d" />
+            </p>
+          </Tilt3DCard>
         </div>
 
         {/* Achievement Badges */}
@@ -88,9 +93,9 @@ export const LeaderboardPage: React.FC = () => {
             {badges.map((b) => (
               <div
                 key={b.badge_code}
-                className={`p-4 rounded-xl border ${
+                className={`card-3d p-4 rounded-xl border ${
                   b.is_unlocked
-                    ? "bg-teal-50/70 border-teal-300"
+                    ? "bg-gradient-to-br from-teal-50/90 to-emerald-50/60 border-teal-300 shadow-xs"
                     : "bg-slate-50 border-slate-200 opacity-65"
                 }`}
               >

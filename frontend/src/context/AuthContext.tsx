@@ -16,9 +16,10 @@ interface RegisterInput {
 interface AuthContextValue {
   user: User | null;
   loading: boolean;
-  login: (email: string, password: string) => Promise<User>;
+  login: (email: string, password: string, otpCode?: string) => Promise<User>;
   register: (payload: RegisterInput) => Promise<User>;
   logout: () => Promise<void>;
+  logoutAll: () => Promise<void>;
   refreshProfile: () => Promise<void>;
 }
 
@@ -50,10 +51,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     refreshProfile();
   }, []);
 
-  const login = async (email: string, password: string): Promise<User> => {
+  const login = async (email: string, password: string, otpCode?: string): Promise<User> => {
     const res = await apiRequest<TokenResponse>("/auth/login", {
       method: "POST",
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({
+        email,
+        password,
+        ...(otpCode ? { otp_code: otpCode } : {}),
+      }),
     });
     setStoredTokens(res.access_token, res.refresh_token);
     setUser(res.user);
@@ -81,8 +86,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const logoutAll = async () => {
+    try {
+      await apiRequest("/auth/logout-all", { method: "POST" });
+    } finally {
+      clearStoredTokens();
+      setUser(null);
+    }
+  };
+
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout, refreshProfile }}>
+    <AuthContext.Provider value={{ user, loading, login, register, logout, logoutAll, refreshProfile }}>
       {children}
     </AuthContext.Provider>
   );

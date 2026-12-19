@@ -146,6 +146,8 @@ def test_full_learning_workflow_phases_4_to_6(client):
 
     mt_start = client.post(f"/api/v1/mock-tests/{test_id}/start", headers=student_headers)
     assert mt_start.status_code == 200
+    assert mt_start.json()["mock_test"]["sound_feedback_enabled"] is True
+    assert "correct_answer" in mt_start.json()["questions"][0]
     attempt_id = mt_start.json()["attempt_id"]
 
     mt_save = client.patch(
@@ -171,6 +173,8 @@ def test_full_learning_workflow_phases_4_to_6(client):
     assert mt_result.status_code == 200
     assert mt_result.json()["score"] == 4.0
     assert mt_result.json()["accuracy_pct"] == 100.0
+    assert len(mt_result.json()["review"][0]["options"]) == 4
+    assert mt_result.json()["review"][0]["correct_answer_text"] is not None
 
     # 4. AI Performance Analytics
     perf = client.get("/api/v1/analytics/performance", headers=student_headers)

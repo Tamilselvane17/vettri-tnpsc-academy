@@ -37,12 +37,15 @@ interface PracticeResult {
     question_id: number;
     question_text_ta: string;
     selected_answer: string | null;
+    selected_answer_text?: string | null;
     correct_answer: string;
+    correct_answer_text?: string | null;
     is_correct: boolean;
     explanation_ta: string;
     standard_class: number | null;
     chapter_title_ta: string | null;
     page_number: number | null;
+    options?: Array<{ option_label: string; option_text_ta: string; is_correct: boolean }>;
   }>;
 }
 
@@ -392,12 +395,58 @@ export const DailyPracticePage: React.FC = () => {
                       <XCircle className="w-5 h-5 text-rose-600 shrink-0" />
                     )}
                   </div>
+                  {item.options && item.options.length > 0 && (
+                    <div className="grid sm:grid-cols-2 gap-2">
+                      {item.options.map((opt) => {
+                        const isCorrectOpt =
+                          opt.option_label.trim().toUpperCase() === item.correct_answer.trim().toUpperCase();
+                        const isSelectedWrong =
+                          !item.is_correct &&
+                          item.selected_answer &&
+                          opt.option_label.trim().toUpperCase() === item.selected_answer.trim().toUpperCase();
+                        let boxCls = "bg-slate-50 border-slate-200 text-slate-700";
+                        if (isCorrectOpt) {
+                          boxCls = "bg-emerald-50 border-emerald-400 text-emerald-950 font-semibold";
+                        } else if (isSelectedWrong) {
+                          boxCls = "bg-rose-50 border-rose-400 text-rose-950";
+                        }
+                        return (
+                          <div
+                            key={opt.option_label}
+                            className={`px-3 py-2 rounded-xl border text-xs flex items-center justify-between gap-2 ${boxCls}`}
+                          >
+                            <span>
+                              <strong className="mr-1.5 font-mono-num">{opt.option_label}.</strong>
+                              {opt.option_text_ta}
+                            </span>
+                            {isCorrectOpt && (
+                              <span className="text-[11px] font-bold text-emerald-700 shrink-0">
+                                ✓ {t("சரி", "Correct")}
+                              </span>
+                            )}
+                            {isSelectedWrong && (
+                              <span className="text-[11px] font-bold text-rose-700 shrink-0">
+                                ✗ {t("தவறு", "Yours")}
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                   <div className="flex flex-wrap items-center gap-2 text-xs">
                     <span className="text-slate-500">{t("உங்கள் பதில்:", "Your answer:")}</span>
-                    <strong>{item.selected_answer || "-"}</strong>
+                    <strong className={item.is_correct ? "text-emerald-700" : "text-rose-700"}>
+                      {item.selected_answer || "-"}
+                      {item.selected_answer_text ? ` (${item.selected_answer_text})` : ""}
+                    </strong>
                     <span>·</span>
                     <span className="text-emerald-700">
-                      {t("சரியான பதில்:", "Correct:")} <strong>{item.correct_answer}</strong>
+                      {t("சரியான பதில்:", "Correct:")}{" "}
+                      <strong>
+                        {item.correct_answer}
+                        {item.correct_answer_text ? ` (${item.correct_answer_text})` : ""}
+                      </strong>
                     </span>
                     {(item.standard_class || item.chapter_title_ta || item.page_number) && (
                       <span className="ml-auto text-teal-800 bg-teal-50 px-2 py-0.5 rounded">

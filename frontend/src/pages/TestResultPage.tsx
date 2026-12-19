@@ -20,12 +20,15 @@ interface ResultData {
     question_id: number;
     question_text_ta: string;
     selected_answer: string | null;
+    selected_answer_text?: string | null;
     correct_answer: string;
+    correct_answer_text?: string | null;
     is_correct: boolean;
     explanation_ta: string;
     standard_class: number | null;
     chapter_title_ta: string | null;
     page_number: number | null;
+    options?: Array<{ option_label: string; option_text_ta: string; is_correct: boolean }>;
   }>;
 }
 
@@ -33,6 +36,7 @@ export const TestResultPage: React.FC = () => {
   const { attemptId } = useParams();
   const { t } = useLang();
   const [result, setResult] = useState<ResultData | null>(null);
+  const [filterMode, setFilterMode] = useState<"all" | "wrong" | "correct">("all");
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
   const [reportQId, setReportQId] = useState<number | null>(null);
@@ -131,9 +135,42 @@ export const TestResultPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="space-y-3">
-            {result.review.map((item, idx) => (
-              <div key={item.question_id} className="bg-white rounded-2xl border border-slate-200 p-5 space-y-2.5">
+          <div className="flex flex-wrap gap-2">
+            {(
+              [
+                ["all", t(`அனைத்து வினாக்கள் (${result.review.length})`, `All Questions (${result.review.length})`)],
+                ["wrong", t(`தவறானவை மட்டும் (${result.review.filter((r) => !r.is_correct).length})`, `Wrong Only (${result.review.filter((r) => !r.is_correct).length})`)],
+                ["correct", t(`சரியானவை (${result.review.filter((r) => r.is_correct).length})`, `Correct (${result.review.filter((r) => r.is_correct).length})`)],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setFilterMode(key)}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer transition-colors ${
+                  filterMode === key
+                    ? "bg-[#0F2342] text-white"
+                    : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-50"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="space-y-4">
+            {result.review
+              .map((item, idx) => ({ item, idx }))
+              .filter(({ item }) =>
+                filterMode === "wrong" ? !item.is_correct : filterMode === "correct" ? item.is_correct : true
+              )
+              .map(({ item, idx }) => (
+              <div
+                key={item.question_id}
+                className={`bg-white rounded-2xl border p-5 space-y-3 ${
+                  item.is_correct ? "border-slate-200" : "border-rose-200 bg-rose-50/15"
+                }`}
+              >
                 <div className="flex items-start justify-between gap-2">
                   <p className="font-bold text-[#0F2342] tamil-leading">
                     {idx + 1}. {item.question_text_ta}
@@ -144,13 +181,63 @@ export const TestResultPage: React.FC = () => {
                     <XCircle className="w-5 h-5 text-rose-600 shrink-0" />
                   )}
                 </div>
+
+                {/* All 4 Options Highlighted */}
+                {item.options && item.options.length > 0 && (
+                  <div className="grid sm:grid-cols-2 gap-2">
+                    {item.options.map((opt) => {
+                      const isCorrectOpt =
+                        opt.option_label.trim().toUpperCase() === item.correct_answer.trim().toUpperCase();
+                      const isSelectedWrong =
+                        !item.is_correct &&
+                        item.selected_answer &&
+                        opt.option_label.trim().toUpperCase() === item.selected_answer.trim().toUpperCase();
+                      let boxCls = "bg-slate-50 border-slate-200 text-slate-700";
+                      if (isCorrectOpt) {
+                        boxCls = "bg-emerald-50 border-emerald-400 text-emerald-950 font-semibold";
+                      } else if (isSelectedWrong) {
+                        boxCls = "bg-rose-50 border-rose-400 text-rose-950";
+                      }
+                      return (
+                        <div
+                          key={opt.option_label}
+                          className={`px-3.5 py-2 rounded-xl border text-xs sm:text-sm flex items-center justify-between gap-2 ${boxCls}`}
+                        >
+                          <span>
+                            <strong className="mr-1.5 font-mono-num">{opt.option_label}.</strong>
+                            {opt.option_text_ta}
+                          </span>
+                          {isCorrectOpt && (
+                            <span className="text-[11px] font-bold text-emerald-700 shrink-0">
+                              ✓ {t("சரி", "Correct")}
+                            </span>
+                          )}
+                          {isSelectedWrong && (
+                            <span className="text-[11px] font-bold text-rose-700 shrink-0">
+                              ✗ {t("உங்கள் பதில்", "Yours")}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
                 <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <span>
-                    {t("உங்கள் பதில்:", "Selected:")} <strong>{item.selected_answer || "-"}</strong>
+                  <span className={item.is_correct ? "text-emerald-700" : "text-rose-700"}>
+                    {t("உங்கள் பதில்:", "Selected:")}{" "}
+                    <strong>
+                      {item.selected_answer || "-"}
+                      {item.selected_answer_text ? ` (${item.selected_answer_text})` : ""}
+                    </strong>
                   </span>
                   <span>·</span>
                   <span className="text-emerald-700">
-                    {t("சரியான பதில்:", "Correct:")} <strong>{item.correct_answer}</strong>
+                    {t("சரியான பதில்:", "Correct:")}{" "}
+                    <strong>
+                      {item.correct_answer}
+                      {item.correct_answer_text ? ` (${item.correct_answer_text})` : ""}
+                    </strong>
                   </span>
                   {(item.standard_class || item.chapter_title_ta || item.page_number) && (
                     <span className="ml-auto text-teal-800 bg-teal-50 px-2 py-0.5 rounded">

@@ -1,13 +1,13 @@
 import React, { useState } from "react";
-import { CheckCircle2, Lock, Save, User as UserIcon } from "lucide-react";
-import { apiRequest } from "../api/client";
+import { CheckCircle2, Copy, Lock, LogOut, Save, ShieldCheck, User as UserIcon } from "lucide-react";
+import { apiRequest, setStoredTokens } from "../api/client";
 import { AppLayout } from "../components/Layout";
 import { useAuth } from "../context/AuthContext";
 import { useLang } from "../context/LanguageContext";
 import type { PreferredLanguage, User } from "../types";
 
 export const StudentProfilePage: React.FC = () => {
-  const { user, refreshProfile } = useAuth();
+  const { user, refreshProfile, logoutAll } = useAuth();
   const { t, setLang } = useLang();
 
   const [fullName, setFullName] = useState(user?.full_name || "");
@@ -34,19 +34,33 @@ export const StudentProfilePage: React.FC = () => {
   const [pwdError, setPwdError] = useState("");
   const [changingPwd, setChangingPwd] = useState(false);
 
+  const [totpSecret, setTotpSecret] = useState("");
+  const [totpUri, setTotpUri] = useState("");
+  const [totpCode, setTotpCode] = useState("");
+  const [disablePwd, setDisablePwd] = useState("");
+  const [secMsg, setSecMsg] = useState("");
+  const [secError, setSecError] = useState("");
+  const [secBusy, setSecBusy] = useState(false);
+
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setPwdMsg("");
     setPwdError("");
     setChangingPwd(true);
     try {
-      const res = await apiRequest<{ message: string }>("/auth/change-password", {
-        method: "POST",
-        body: JSON.stringify({
-          current_password: currentPassword,
-          new_password: newPassword,
-        }),
-      });
+      const res = await apiRequest<{ message: string; access_token?: string; refresh_token?: string }>(
+        "/auth/change-password",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            current_password: currentPassword,
+            new_password: newPassword,
+          }),
+        }
+      );
+      if (res.access_token && res.refresh_token) {
+        setStoredTokens(res.access_token, res.refresh_token);
+      }
       setPwdMsg(res.message);
       setCurrentPassword("");
       setNewPassword("");
@@ -54,6 +68,78 @@ export const StudentProfilePage: React.FC = () => {
       setPwdError(err instanceof Error ? err.message : "Password change failed");
     } finally {
       setChangingPwd(false);
+    }
+  };
+
+  const handleSetup2FA = async () => {
+    setSecMsg("");
+    setSecError("");
+    setSecBusy(true);
+    try {
+      const res = await apiRequest<{ secret: string; otpauth_uri: string }>("/auth/2fa/setup", {
+        method: "POST",
+      });
+      setTotpSecret(res.secret);
+      setTotpUri(res.otpauth_uri);
+    } catch (err) {
+      setSecError(err instanceof Error ? err.message : "2FA setup failed");
+    } finally {
+      setSecBusy(false);
+    }
+  };
+
+  const handleEnable2FA = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSecMsg("");
+    setSecError("");
+    setSecBusy(true);
+    try {
+      const res = await apiRequest<{ message: string; access_token?: string; refresh_token?: string }>(
+        "/auth/2fa/enable",
+        {
+          method: "POST",
+          body: JSON.stringify({ otp_code: totpCode }),
+        }
+      );
+      if (res.access_token && res.refresh_token) {
+        setStoredTokens(res.access_token, res.refresh_token);
+      }
+      setTotpSecret("");
+      setTotpUri("");
+      setTotpCode("");
+      setSecMsg(res.message);
+      await refreshProfile();
+    } catch (err) {
+      setSecError(err instanceof Error ? err.message : "2FA verification failed");
+    } finally {
+      setSecBusy(false);
+    }
+  };
+
+  const handleDisable2FA = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSecMsg("");
+    setSecError("");
+    setSecBusy(true);
+    try {
+      const res = await apiRequest<{ message: string; access_token?: string; refresh_token?: string }>(
+        "/auth/2fa/disable",
+        {
+          method: "POST",
+          body: JSON.stringify({ current_password: disablePwd, otp_code: totpCode }),
+        }
+      );
+      if (res.access_token && res.refresh_token) {
+        setStoredTokens(res.access_token, res.refresh_token);
+      }
+      setDisablePwd("");
+      setTotpCode("");
+      setSecMsg(res.message);
+      await refreshProfile();
+    } catch (err) {
+      setSecError(err instanceof Error ? err.message : "Failed to disable 2FA");
+    } finally {
+      setSecBusy(false);
     }
   };
 
@@ -275,6 +361,134 @@ export const StudentProfilePage: React.FC = () => {
             {changingPwd ? t("மாற்றுகிறது...", "Updating...") : t("கடவுச்சொல்லை மாற்று", "Update Password")}
           </button>
         </form>
+
+        {/* Account Security: 2FA & Active Sessions */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-bold text-[#0F2342] text-base flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-teal-700" />
+                {t("இரண்டு-படி சரிபார்ப்பு (2FA) & அமர்வுகள்", "Two-Factor Authentication (2FA) & Sessions")}
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                {t(
+                  "நிர்வாகி மற்றும் பயனர் கணக்கிற்கு கூடுதல் பாதுகாப்பு.",
+                  "Extra login protection using Google Authenticator / Authy."
+                )}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={logoutAll}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-rose-200 text-rose-700 text-xs font-semibold hover:bg-rose-50 cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              {t("அனைத்து சாதனங்களிலிருந்தும் வெளியேறு", "Log out all devices")}
+            </button>
+          </div>
+
+          {secMsg && (
+            <div className="p-3 rounded-xl bg-teal-50 border border-teal-200 text-teal-800 text-sm">
+              {secMsg}
+            </div>
+          )}
+          {secError && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm">
+              {secError}
+            </div>
+          )}
+
+          {!user?.totp_enabled ? (
+            !totpSecret ? (
+              <button
+                type="button"
+                disabled={secBusy}
+                onClick={handleSetup2FA}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0F2342] text-white text-xs font-semibold hover:bg-[#16325C] cursor-pointer"
+              >
+                <ShieldCheck className="w-4 h-4" />
+                {t("2FA பாதுகாப்பை இயக்கு", "Enable 2FA Protection")}
+              </button>
+            ) : (
+              <form onSubmit={handleEnable2FA} className="space-y-3 p-4 rounded-xl bg-slate-50 border border-slate-200">
+                <p className="text-xs text-slate-700">
+                  {t(
+                    "இந்த ரகசிய விசையை Google Authenticator / Authy-இல் சேர்த்து 6 இலக்கக் குறியீட்டை உள்ளிடவும்:",
+                    "Add this setup key to Google Authenticator / Authy, then enter the 6-digit code:"
+                  )}
+                </p>
+                <div className="flex items-center gap-2">
+                  <code className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-mono text-[#0F2342] select-all">
+                    {totpSecret}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={() => navigator.clipboard?.writeText(totpSecret)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-700 hover:bg-slate-100 cursor-pointer"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    {t("நகலெடு", "Copy")}
+                  </button>
+                </div>
+                {totpUri && (
+                  <p className="text-[11px] text-slate-500 break-all font-mono">{totpUri}</p>
+                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    required
+                    maxLength={6}
+                    value={totpCode}
+                    onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, ""))}
+                    placeholder="6-digit OTP"
+                    className="px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-mono w-40"
+                  />
+                  <button
+                    type="submit"
+                    disabled={secBusy}
+                    className="px-4 py-2 rounded-xl bg-teal-700 text-white text-xs font-semibold hover:bg-teal-800 cursor-pointer"
+                  >
+                    {t("சரிபார்த்து இயக்கு", "Verify & Enable")}
+                  </button>
+                </div>
+              </form>
+            )
+          ) : (
+            <form onSubmit={handleDisable2FA} className="space-y-3 p-4 rounded-xl bg-teal-50/50 border border-teal-200">
+              <p className="text-xs font-semibold text-teal-800">
+                {t("2FA பாதுகாப்பு இயக்கப்பட்டுள்ளது.", "2FA protection is active on this account.")}
+              </p>
+              <div className="grid sm:grid-cols-2 gap-3">
+                <input
+                  type="password"
+                  required
+                  value={disablePwd}
+                  onChange={(e) => setDisablePwd(e.target.value)}
+                  placeholder={t("தற்போதைய கடவுச்சொல்", "Current password")}
+                  className="px-3.5 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+                />
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  required
+                  maxLength={6}
+                  value={totpCode}
+                  onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, ""))}
+                  placeholder={t("6 இலக்க OTP", "6-digit OTP")}
+                  className="px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-mono bg-white"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={secBusy}
+                className="px-4 py-2 rounded-xl border border-rose-300 text-rose-700 text-xs font-semibold hover:bg-rose-50 cursor-pointer"
+              >
+                {t("2FA முடக்கு", "Disable 2FA")}
+              </button>
+            </form>
+          )}
+        </div>
       </div>
     </AppLayout>
   );

@@ -8,7 +8,7 @@ from app.core.config import get_settings
 settings = get_settings()
 database_url = settings.resolved_database_url
 
-connect_args = {"check_same_thread": False} if settings.is_sqlite else {}
+connect_args = {"check_same_thread": False} if settings.is_sqlite else {"connect_timeout": 10}
 engine = create_engine(
     database_url,
     connect_args=connect_args,

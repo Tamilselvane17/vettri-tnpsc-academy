@@ -20,6 +20,7 @@ export interface User {
   full_name: string;
   role: UserRole;
   is_active: boolean;
+  totp_enabled?: boolean;
   last_login_at: string | null;
   created_at: string;
   student_profile: StudentProfile | null;

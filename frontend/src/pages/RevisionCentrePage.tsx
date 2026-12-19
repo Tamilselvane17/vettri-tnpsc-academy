@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Bookmark, Check, Layers, RotateCcw, Trash2 } from "lucide-react";
 import { apiRequest } from "../api/client";
+import { FlipCard3D } from "../components/Interactive3D";
 import { AppLayout } from "../components/Layout";
 import { useLang } from "../context/LanguageContext";
 
@@ -287,35 +288,47 @@ export const RevisionCentrePage: React.FC = () => {
                 {t("Flashcards-க்கு வினாக்கள் இல்லை.", "No items for flashcards yet.")}
               </div>
             ) : (
-              <div className="space-y-4">
-                <div
-                  onClick={() => setFlipped(!flipped)}
-                  className="bg-white rounded-2xl border-2 border-[#0F2342]/15 p-8 min-h-64 flex flex-col justify-center items-center text-center cursor-pointer shadow-sm"
-                >
-                  <p className="text-xs font-semibold text-teal-700 mb-3">
-                    {flipped ? t("விடை & விளக்கம்", "Answer & Explanation") : t("வினா (திருப்ப கிளிக் செய்)", "Question (Click to flip)")}
-                  </p>
-                  {!flipped ? (
-                    <p className="text-lg font-bold text-[#0F2342] tamil-leading">{activeCard.question_text_ta}</p>
-                  ) : (
-                    <div className="space-y-2">
-                      <p className="text-base font-bold text-emerald-700">{activeCard.correct_answer}</p>
-                      <p className="text-sm text-slate-700 tamil-leading">{activeCard.explanation_ta}</p>
+              <div className="space-y-5">
+                <FlipCard3D
+                  flipped={flipped}
+                  onFlip={() => setFlipped(!flipped)}
+                  className="min-h-[280px]"
+                  front={
+                    <div className="w-full h-full min-h-[280px] rounded-3xl bg-gradient-to-br from-white via-[#FAF9F6] to-teal-50/60 border-2 border-[#0F2342]/15 p-8 flex flex-col justify-center items-center text-center shadow-lg">
+                      <span className="px-3 py-1 rounded-full bg-[#0F2342]/5 text-teal-800 text-xs font-bold mb-4">
+                        {t("வினா (3D அட்டையைத் திருப்ப கிளிக் செய்)", "Question (Click to 3D Flip)")}
+                      </span>
+                      <p className="font-tamil-display text-lg sm:text-xl font-bold text-[#0F2342] tamil-leading">
+                        {activeCard.question_text_ta}
+                      </p>
                     </div>
-                  )}
-                </div>
-                <div className="flex justify-between">
+                  }
+                  back={
+                    <div className="w-full h-full min-h-[280px] rounded-3xl bg-gradient-to-br from-[#0F2342] via-[#16325C] to-teal-900 text-white border-2 border-teal-400/40 p-8 flex flex-col justify-center items-center text-center shadow-xl">
+                      <span className="px-3 py-1 rounded-full bg-teal-500/20 text-teal-200 text-xs font-bold mb-3">
+                        {t("சரியான விடை & விளக்கம்", "Answer & Explanation")}
+                      </span>
+                      <p className="text-xl font-bold text-emerald-300 mb-3">
+                        {activeCard.correct_answer}
+                      </p>
+                      <p className="text-sm text-slate-100 tamil-leading max-w-md">
+                        {activeCard.explanation_ta}
+                      </p>
+                    </div>
+                  }
+                />
+                <div className="flex justify-between items-center">
                   <button
                     disabled={cardIndex === 0}
                     onClick={() => {
                       setCardIndex((i) => i - 1);
                       setFlipped(false);
                     }}
-                    className="px-4 py-2 rounded-xl border border-slate-200 text-sm disabled:opacity-40 cursor-pointer"
+                    className="card-3d px-4 py-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold disabled:opacity-40 cursor-pointer"
                   >
                     {t("← முந்தைய", "← Prev")}
                   </button>
-                  <span className="text-sm text-slate-500 self-center">
+                  <span className="text-sm text-slate-500 font-mono-num">
                     {cardIndex + 1} / {revisions.length}
                   </span>
                   <button
@@ -324,7 +337,7 @@ export const RevisionCentrePage: React.FC = () => {
                       setCardIndex((i) => i + 1);
                       setFlipped(false);
                     }}
-                    className="px-4 py-2 rounded-xl bg-[#0F2342] text-white text-sm disabled:opacity-40 cursor-pointer"
+                    className="btn-3d px-4 py-2 rounded-xl bg-[#0F2342] text-white text-sm font-semibold disabled:opacity-40 cursor-pointer"
                   >
                     {t("அடுத்த →", "Next →")}
                   </button>

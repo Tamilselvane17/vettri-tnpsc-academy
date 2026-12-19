@@ -193,10 +193,15 @@ def test_phase3_admin_document_upload_processing_search_and_cleanup(client):
     assert len(hits) >= 1
     assert hits[0]["page_number"] == 1
 
-    # Preview authorized PDF
+    # Preview authorized PDF & HD page PNG render
     preview_res = client.get(f"/api/v1/library/textbooks/{book_id}/preview", headers=admin_headers)
     assert preview_res.status_code == 200
     assert preview_res.headers["content-type"].startswith("application/pdf")
+
+    img_res = client.get(f"/api/v1/library/textbooks/{book_id}/page-image/1", headers=admin_headers)
+    assert img_res.status_code == 200
+    assert img_res.headers["content-type"] == "image/png"
+    assert img_res.content.startswith(b"\x89PNG")
 
     # Delete textbook
     del_res = client.delete(f"/api/v1/library/textbooks/{book_id}", headers=admin_headers)

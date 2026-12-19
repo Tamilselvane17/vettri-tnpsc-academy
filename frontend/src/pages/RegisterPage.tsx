@@ -100,7 +100,7 @@ export const RegisterPage: React.FC = () => {
             <div className="grid sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1">
-                  {t("கடவுச்சொல் (குறைந்தது 8 எழுத்துக்கள்)", "Password (min 8 chars)")}
+                  {t("கடவுச்சொல் (8+ எழுத்து, A-Z, a-z, 0-9)", "Password (8+ chars, A-Z, a-z, 0-9)")}
                 </label>
                 <input
                   type="password"

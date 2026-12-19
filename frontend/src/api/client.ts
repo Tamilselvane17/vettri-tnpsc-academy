@@ -2,9 +2,11 @@ const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim
 
 export class ApiError extends Error {
   status: number;
-  constructor(message: string, status: number) {
+  requires2FA: boolean;
+  constructor(message: string, status: number, requires2FA = false) {
     super(message);
     this.status = status;
+    this.requires2FA = requires2FA;
   }
 }
 
@@ -94,7 +96,8 @@ export async function apiRequest<T>(
 
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new ApiError(data.detail || "கோரிக்கை தோல்வியடைந்தது.", response.status);
+    const requires2FA = response.headers.get("X-2FA-Required") === "true";
+    throw new ApiError(data.detail || "கோரிக்கை தோல்வியடைந்தது.", response.status, requires2FA);
   }
   return data as T;
 }
@@ -149,7 +152,7 @@ export async function fetchAuthorizedPdfBlobUrl(path: string, allowRetry = true)
     }
   }
   if (!response.ok) {
-    throw new ApiError("PDF கோப்பைத் திறக்க முடியவில்லை.", response.status);
+    throw new ApiError("ஆவணத்தைத் திறக்க முடியவில்லை.", response.status);
   }
   const blob = await response.blob();
   return URL.createObjectURL(blob);

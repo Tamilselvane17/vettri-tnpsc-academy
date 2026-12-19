@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
-import { AlertCircle, BookmarkCheck, Clock, RotateCcw, Save } from "lucide-react";
+import { AlertCircle, BookmarkCheck, Clock, RotateCcw, Save, Volume2, VolumeX } from "lucide-react";
 import { apiRequest } from "../api/client";
 import { useLang } from "../context/LanguageContext";
+import { playCorrectSound, playWrongSound } from "../utils/soundEffects";
 
 interface TestPayload {
   attempt_id: number;
@@ -13,6 +14,7 @@ interface TestPayload {
     duration_minutes: number;
     total_questions: number;
     max_marks: number;
+    sound_feedback_enabled?: boolean;
   };
   remaining_seconds: number;
   saved_state: { answers?: Record<string, string>; marked_for_review?: number[] };
@@ -20,6 +22,7 @@ interface TestPayload {
     id: number;
     order: number;
     question_text_ta: string;
+    correct_answer?: string;
     options: Array<{ option_label: string; option_text_ta: string }>;
   }>;
 }
@@ -39,6 +42,8 @@ export const TestInterfacePage: React.FC = () => {
   const [remaining, setRemaining] = useState<number>(initialPayload?.remaining_seconds ?? 0);
   const [showConfirm, setShowConfirm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [soundMuted, setSoundMuted] = useState(false);
+  const [answerFeedback, setAnswerFeedback] = useState<Record<number, "correct" | "wrong">>({});
   const [error, setError] = useState("");
   const submittedRef = useRef(false);
 
@@ -179,6 +184,20 @@ export const TestInterfacePage: React.FC = () => {
   const secs = remaining % 60;
   const isMarked = marked.includes(currentQ.id);
   const answeredCount = data.questions.filter((q) => Boolean(answers[String(q.id)])).length;
+  const isBelow15SoundTest =
+    data.mock_test.max_marks < 15 && Boolean(data.mock_test.sound_feedback_enabled ?? true);
+
+  const handleSelectOption = (optionLabel: string) => {
+    setAnswers((prev) => ({ ...prev, [String(currentQ.id)]: optionLabel }));
+    if (isBelow15SoundTest && currentQ.correct_answer) {
+      const isRight = optionLabel.trim().toUpperCase() === currentQ.correct_answer.trim().toUpperCase();
+      setAnswerFeedback((prev) => ({ ...prev, [currentQ.id]: isRight ? "correct" : "wrong" }));
+      if (!soundMuted) {
+        if (isRight) playCorrectSound();
+        else playWrongSound();
+      }
+    }
+  };
 
   const toggleMark = () => {
     setMarked((prev) =>
@@ -207,6 +226,23 @@ export const TestInterfacePage: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-3">
+          {isBelow15SoundTest && (
+            <button
+              type="button"
+              onClick={() => setSoundMuted((m) => !m)}
+              title={soundMuted ? t("ஒலியை இயக்கு", "Unmute Answer Sounds") : t("ஒலியை நிறுத்து", "Mute Answer Sounds")}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold cursor-pointer"
+            >
+              {soundMuted ? (
+                <VolumeX className="w-4 h-4 text-slate-300" />
+              ) : (
+                <Volume2 className="w-4 h-4 text-teal-300" />
+              )}
+              <span className="hidden md:inline">
+                {soundMuted ? t("ஒலி இல்லை", "Muted") : t("ஒலி (<15 மதிப்.)", "Sound On")}
+              </span>
+            </button>
+          )}
           <div
             className={`px-3 py-1.5 rounded-xl font-mono text-sm flex items-center gap-1.5 ${
               remaining <= 60 ? "bg-rose-600 text-white animate-pulse" : "bg-white/10"
@@ -279,15 +315,27 @@ export const TestInterfacePage: React.FC = () => {
             <div className="space-y-2.5">
               {currentQ.options.map((opt) => {
                 const selected = answers[String(currentQ.id)] === opt.option_label;
+                const fb = isBelow15SoundTest ? answerFeedback[currentQ.id] : undefined;
+                const isThisCorrect =
+                  fb &&
+                  selected &&
+                  currentQ.correct_answer &&
+                  opt.option_label.trim().toUpperCase() === currentQ.correct_answer.trim().toUpperCase();
+                let btnCls = "border-slate-200 hover:bg-slate-50";
+                if (selected) {
+                  if (fb && isThisCorrect) {
+                    btnCls = "border-emerald-600 bg-emerald-600 text-white font-semibold";
+                  } else if (fb && !isThisCorrect) {
+                    btnCls = "border-rose-600 bg-rose-600 text-white font-semibold";
+                  } else {
+                    btnCls = "border-[#0F2342] bg-[#0F2342] text-white font-semibold";
+                  }
+                }
                 return (
                   <button
                     key={opt.option_label}
-                    onClick={() => setAnswers({ ...answers, [String(currentQ.id)]: opt.option_label })}
-                    className={`w-full p-3.5 rounded-xl border text-left text-sm transition-colors cursor-pointer ${
-                      selected
-                        ? "border-[#0F2342] bg-[#0F2342] text-white font-semibold"
-                        : "border-slate-200 hover:bg-slate-50"
-                    }`}
+                    onClick={() => handleSelectOption(opt.option_label)}
+                    className={`w-full p-3.5 rounded-xl border text-left text-sm transition-colors cursor-pointer ${btnCls}`}
                   >
                     <span className="font-bold mr-2">{opt.option_label}.</span>
                     {opt.option_text_ta}

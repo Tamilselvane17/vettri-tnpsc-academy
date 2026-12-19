@@ -168,17 +168,31 @@ def submit_practice_session(
             ch = db.get(TextbookChapter, q.chapter_id)
             chapter_title = ch.title_ta if ch else None
 
+        sorted_opts = sorted(q.options, key=lambda o: o.display_order)
+        opt_map = {o.option_label.strip().upper(): o.option_text_ta for o in sorted_opts}
+        sel_key = selected_val.upper()
+        cor_key = q.correct_answer.strip().upper()
         review_items.append(
             {
                 "question_id": q.id,
                 "question_text_ta": q.question_text_ta,
                 "selected_answer": selected_val or None,
+                "selected_answer_text": opt_map.get(sel_key) if sel_key else None,
                 "correct_answer": q.correct_answer,
+                "correct_answer_text": opt_map.get(cor_key),
                 "is_correct": is_correct,
                 "explanation_ta": q.explanation_ta,
                 "standard_class": q.standard_class,
                 "chapter_title_ta": chapter_title,
                 "page_number": q.page_number,
+                "options": [
+                    {
+                        "option_label": o.option_label,
+                        "option_text_ta": o.option_text_ta,
+                        "is_correct": o.is_correct,
+                    }
+                    for o in sorted_opts
+                ],
             }
         )
 
