@@ -208,3 +208,32 @@ def test_starter_question_bank_covers_all_sections_and_difficulties_without_dupl
             and t["difficulty_breakdown"]["medium"] > 0
             for t in tab_tests
         )
+
+    # Verify sound_feedback_enabled is True for < 16 marks and False for >= 16 marks
+    admin_res = client.post(
+        "/api/v1/auth/login",
+        headers={"X-Forwarded-For": "198.51.100.55"},
+        json={"email": "admin@tamiltnpsc.academy", "password": "Admin@12345"},
+    )
+    assert admin_res.status_code == 200
+    admin_headers = {"Authorization": f"Bearer {admin_res.json()['access_token']}"}
+
+    small_mt = client.post(
+        "/api/v1/mock-tests",
+        headers=admin_headers,
+        json={"title_ta": "Sound Enabled 15 Marks", "total_questions": 15, "marks_per_question": 1.0, "duration_minutes": 15},
+    )
+    assert small_mt.status_code == 201
+    small_start = client.post(f"/api/v1/mock-tests/{small_mt.json()['id']}/start", headers=stu_headers)
+    assert small_start.status_code == 200
+    assert small_start.json()["mock_test"]["sound_feedback_enabled"] is True
+
+    big_mt = client.post(
+        "/api/v1/mock-tests",
+        headers=admin_headers,
+        json={"title_ta": "Sound Disabled 25 Marks", "total_questions": 25, "marks_per_question": 1.0, "duration_minutes": 25},
+    )
+    assert big_mt.status_code == 201
+    big_start = client.post(f"/api/v1/mock-tests/{big_mt.json()['id']}/start", headers=stu_headers)
+    assert big_start.status_code == 200
+    assert big_start.json()["mock_test"]["sound_feedback_enabled"] is False

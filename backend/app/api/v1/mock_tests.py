@@ -307,7 +307,7 @@ def start_or_resume_mock_test(
         expires_at = expires_at.replace(tzinfo=timezone.utc)
     remaining_seconds = max(0, int((expires_at - now).total_seconds()))
 
-    sound_enabled = float(test.max_marks) < 15.0
+    sound_enabled = float(test.max_marks) < 16.0
 
     return {
         "attempt_id": attempt.id,

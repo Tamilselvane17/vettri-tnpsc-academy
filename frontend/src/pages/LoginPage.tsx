@@ -4,6 +4,7 @@ import { AlertCircle, GraduationCap, Lock, Mail, ShieldCheck } from "lucide-reac
 import { ApiError } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useLang } from "../context/LanguageContext";
+import { playLoginSuccessSound } from "../utils/soundEffects";
 
 export const LoginPage: React.FC = () => {
   const { login } = useAuth();
@@ -23,6 +24,7 @@ export const LoginPage: React.FC = () => {
     setSubmitting(true);
     try {
       const user = await login(email, password, needs2FA ? otpCode : undefined);
+      playLoginSuccessSound();
       navigate(user.role === "admin" ? "/admin/dashboard" : "/dashboard");
     } catch (err) {
       if (err instanceof ApiError && err.requires2FA) {

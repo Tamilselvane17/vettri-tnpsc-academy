@@ -185,12 +185,12 @@ export const TestInterfacePage: React.FC = () => {
   const secs = remaining % 60;
   const isMarked = marked.includes(currentQ.id);
   const answeredCount = data.questions.filter((q) => Boolean(answers[String(q.id)])).length;
-  const isBelow15SoundTest =
-    data.mock_test.max_marks < 15 && Boolean(data.mock_test.sound_feedback_enabled ?? true);
+  const isSoundFeedbackTest =
+    data.mock_test.max_marks < 16 && Boolean(data.mock_test.sound_feedback_enabled ?? true);
 
   const handleSelectOption = (optionLabel: string) => {
     setAnswers((prev) => ({ ...prev, [String(currentQ.id)]: optionLabel }));
-    if (isBelow15SoundTest && currentQ.correct_answer) {
+    if (isSoundFeedbackTest && currentQ.correct_answer) {
       const isRight = optionLabel.trim().toUpperCase() === currentQ.correct_answer.trim().toUpperCase();
       setAnswerFeedback((prev) => ({ ...prev, [currentQ.id]: isRight ? "correct" : "wrong" }));
       if (!soundMuted) {
@@ -227,7 +227,7 @@ export const TestInterfacePage: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-3">
-          {isBelow15SoundTest && (
+          {isSoundFeedbackTest && (
             <button
               type="button"
               onClick={() => setSoundMuted((m) => !m)}
@@ -240,7 +240,7 @@ export const TestInterfacePage: React.FC = () => {
                 <Volume2 className="w-4 h-4 text-teal-300" />
               )}
               <span className="hidden md:inline">
-                {soundMuted ? t("ஒலி இல்லை", "Muted") : t("ஒலி (<15 மதிப்.)", "Sound On")}
+                {soundMuted ? t("ஒலி இல்லை", "Muted") : t("ஒலி (<16 மதிப்.)", "Sound On")}
               </span>
             </button>
           )}
@@ -331,7 +331,7 @@ export const TestInterfacePage: React.FC = () => {
             <div className="space-y-2.5">
               {currentQ.options.map((opt) => {
                 const selected = answers[String(currentQ.id)] === opt.option_label;
-                const fb = isBelow15SoundTest ? answerFeedback[currentQ.id] : undefined;
+                const fb = isSoundFeedbackTest ? answerFeedback[currentQ.id] : undefined;
                 const isThisCorrect =
                   fb &&
                   selected &&

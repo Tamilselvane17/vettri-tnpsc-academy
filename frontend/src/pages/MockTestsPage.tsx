@@ -267,9 +267,9 @@ export const MockTestsPage: React.FC = () => {
                         <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-teal-50 text-teal-800 border border-teal-200">
                           {categoryLabels[test.test_category] || test.test_category}
                         </span>
-                        {test.max_marks < 15 && (
+                        {test.max_marks < 16 && (
                           <span
-                            title={t("15 மதிப்பெண்ணுக்குக் குறைவான தேர்வில் சரியான/தவறான விடை ஒலி உண்டு", "Answer sound effects enabled (< 15 marks)")}
+                            title={t("16 மதிப்பெண்ணுக்குக் குறைவான தேர்வில் சரியான/தவறான விடை ஒலி உண்டு", "Answer sound effects enabled (< 16 marks)")}
                             className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200"
                           >
                             <Volume2 className="w-3 h-3" />

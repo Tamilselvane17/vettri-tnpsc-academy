@@ -62,6 +62,7 @@ def create_app() -> FastAPI:
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
         "font-src 'self' https://fonts.gstatic.com data:; "
         "img-src 'self' data: blob:; "
+        "media-src 'self' blob:; "
         f"connect-src 'self' {cors_connect}; "
         "frame-src 'self' blob:; "
         "object-src 'self' blob:; "
