@@ -78,7 +78,7 @@ export const RegisterPage: React.FC = () => {
                   minLength={2}
                   value={form.full_name}
                   onChange={(e) => setForm({ ...form, full_name: e.target.value })}
-                  placeholder={t("எ.கா: கவின் குமார்", "e.g. Kavin Kumar")}
+                  placeholder={t("எ.கா: தமிழ்செல்வன்", "e.g. Tamilselvan")}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-teal-600 focus:outline-none"
                 />
               </div>

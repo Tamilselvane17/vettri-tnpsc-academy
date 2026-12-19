@@ -39,7 +39,7 @@ def seed_default_accounts(db: Session) -> dict[str, str]:
             student = User(
                 email=student_email,
                 password_hash=hash_password("Student@12345"),
-                full_name="அருண் குமார் (Arun Kumar)",
+                full_name="தமிழ்செல்வன்",
                 role=UserRole.STUDENT.value,
                 is_active=True,
                 is_verified=True,
