@@ -1,0 +1,15 @@
+name: Keep Render Service Warm
+
+on:
+  schedule:
+    # Ping every 10 minutes to reduce Render Free tier 15-minute idle spin-downs.
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping health endpoint
+        run: |
+          curl -fsS --retry 2 --max-time 60 https://vettri-tnpsc-academy.onrender.com/api/v1/health

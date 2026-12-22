@@ -4,6 +4,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from slowapi import _rate_limit_exceeded_handler
@@ -12,7 +13,7 @@ from slowapi.errors import RateLimitExceeded
 from app.api.v1 import admin, analytics, auth, dashboard, health, learning, library, mock_tests, practice, questions
 from app.core.config import get_settings
 from app.core.limiter import limiter
-from app.db.base import Base
+from app.db.migrate import ensure_db_schema
 from app.db.seed import seed_default_accounts
 from app.db.session import SessionLocal, engine
 from app.db.starter_bank import ensure_starter_question_bank
@@ -31,7 +32,7 @@ async def lifespan(_app: FastAPI):
     (active_settings.resolved_storage_root / "question_papers").mkdir(parents=True, exist_ok=True)
     (active_settings.resolved_storage_root / "backups").mkdir(parents=True, exist_ok=True)
 
-    Base.metadata.create_all(bind=engine)
+    ensure_db_schema(engine, active_settings)
     with SessionLocal() as db:
         seed_default_accounts(db)
         if active_settings.is_production:
@@ -84,6 +85,8 @@ def create_app() -> FastAPI:
             response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
         return response
 
+    app.add_middleware(GZipMiddleware, minimum_size=500)
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=active_settings.CORS_ORIGINS,
@@ -105,9 +108,16 @@ def create_app() -> FastAPI:
 
     dist_dir = Path(active_settings.FRONTEND_DIST_DIR)
     if dist_dir.is_dir() and (dist_dir / "index.html").is_file():
+        class CachedStaticFiles(StaticFiles):
+            async def get_response(self, path: str, scope):
+                response = await super().get_response(path, scope)
+                if response.status_code == 200:
+                    response.headers.setdefault("Cache-Control", "public, max-age=31536000, immutable")
+                return response
+
         assets_dir = dist_dir / "assets"
         if assets_dir.is_dir():
-            app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="frontend-assets")
+            app.mount("/assets", CachedStaticFiles(directory=str(assets_dir)), name="frontend-assets")
 
         @app.get("/{full_path:path}", include_in_schema=False)
         def serve_spa(full_path: str):
@@ -115,7 +125,12 @@ def create_app() -> FastAPI:
                 raise HTTPException(status_code=404, detail="Not found")
             candidate = (dist_dir / full_path).resolve()
             if full_path and candidate.is_file() and candidate.is_relative_to(dist_dir.resolve()):
-                return FileResponse(candidate)
+                headers = (
+                    {"Cache-Control": "public, max-age=86400"}
+                    if full_path.startswith(("pdfs/", "sounds/"))
+                    else None
+                )
+                return FileResponse(candidate, headers=headers)
             return FileResponse(
                 dist_dir / "index.html",
                 headers={"Cache-Control": "no-cache, no-store, must-revalidate"},

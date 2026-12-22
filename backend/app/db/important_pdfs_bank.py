@@ -10880,14 +10880,7 @@ def ensure_important_pdf_mock_tests(db: Session, admin_id: Optional[int] = None)
     if admin_id is None:
         admin_id = db.scalar(select(User.id).where(User.role == UserRole.ADMIN.value).limit(1))
 
-    existing_by_norm: dict[str, Question] = {}
-    for q in db.scalars(select(Question).order_by(Question.id.asc())):
-        norm = normalize_question_text(q.question_text_ta)
-        if norm and norm not in existing_by_norm:
-            existing_by_norm[norm] = q
-
     existing_titles = set(db.scalars(select(MockTest.title_ta)))
-
     specs = [
         (
             "⭐ 10-ஆம் வகுப்பு தமிழ் (இயல்கள் 1–3) — 100 முக்கிய கடின வினாக்கள்",
@@ -10942,6 +10935,15 @@ def ensure_important_pdf_mock_tests(db: Session, admin_id: Optional[int] = None)
             },
         ),
     ]
+
+    if all(title_ta in existing_titles for title_ta, *_ in specs):
+        return {"created_questions": 0, "created_mock_tests": 0}
+
+    existing_by_norm: dict[str, Question] = {}
+    for q in db.scalars(select(Question).order_by(Question.id.asc())):
+        norm = normalize_question_text(q.question_text_ta)
+        if norm and norm not in existing_by_norm:
+            existing_by_norm[norm] = q
 
     created_questions = 0
     created_mock_tests = 0

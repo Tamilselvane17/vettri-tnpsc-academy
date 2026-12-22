@@ -159,3 +159,34 @@ def test_admin_2fa_setup_login_and_disable(client):
         json={"current_password": "Admin@12345", "otp_code": valid_otp},
     )
     assert disable_res.status_code == 200
+
+
+def test_alembic_head_detection_and_schema_fast_path():
+    from sqlalchemy import create_engine, text
+    from app.core.config import Settings
+    from app.db.migrate import _detect_alembic_head, ensure_db_schema
+
+    head = _detect_alembic_head()
+    assert head == "c4d9e8f1a203"
+
+    mem_engine = create_engine("sqlite:///:memory:")
+    with mem_engine.begin() as conn:
+        conn.execute(text("CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL)"))
+        conn.execute(text("INSERT INTO alembic_version (version_num) VALUES (:v)"), {"v": head})
+
+    # Must return immediately without running alembic or failing on in-memory DB
+    ensure_db_schema(mem_engine, Settings(ENVIRONMENT="production", SECRET_KEY="x" * 32))
+    mem_engine.dispose()
+
+
+def test_gzip_and_cached_frontend_assets(client):
+    res = client.get("/", headers={"Accept-Encoding": "gzip"})
+    assert res.status_code == 200
+    assert res.headers.get("cache-control") == "no-cache, no-store, must-revalidate"
+
+    assets_dir = Path(__file__).resolve().parents[2] / "frontend" / "dist" / "assets"
+    js_files = list(assets_dir.glob("index-*.js"))
+    if js_files:
+        asset_res = client.get(f"/assets/{js_files[0].name}", headers={"Accept-Encoding": "gzip"})
+        assert asset_res.status_code == 200
+        assert asset_res.headers.get("cache-control") == "public, max-age=31536000, immutable"

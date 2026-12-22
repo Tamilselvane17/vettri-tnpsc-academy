@@ -4,7 +4,6 @@ import uuid
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, UploadFile, status
 from fastapi.responses import FileResponse, Response
-import pymupdf
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session, joinedload
 
@@ -616,6 +615,8 @@ def _aggregate_chunks_by_page(
 
 
 def _render_pdf_page_png(file_path_str: str, page_number: int) -> bytes:
+    import pymupdf
+
     file_path = Path(file_path_str)
     if not file_path.is_file():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="PDF கோப்பு சேமிப்பகத்தில் இல்லை.")
@@ -673,6 +674,8 @@ def ocr_textbook_single_page(
     file_path = Path(book.file_path)
     if not file_path.is_file():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="PDF கோப்பு கிடைக்கவில்லை.")
+
+    import pymupdf
 
     with pymupdf.open(file_path) as doc:
         if page_number < 1 or page_number > len(doc):
@@ -776,6 +779,8 @@ def ocr_question_paper_single_page(
     file_path = Path(paper.file_path)
     if not file_path.is_file():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="PDF கோப்பு கிடைக்கவில்லை.")
+
+    import pymupdf
 
     with pymupdf.open(file_path) as doc:
         if page_number < 1 or page_number > len(doc):

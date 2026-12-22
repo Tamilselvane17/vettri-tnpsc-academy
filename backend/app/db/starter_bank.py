@@ -287,13 +287,47 @@ STARTER_QUESTIONS = [
 ]
 
 
+_STANDARD_TEST_TABS = (
+    ("இயல் வாரியாக",),
+    ("வகுப்பு வாரியாக",),
+    ("முந்தைய ஆண்டு",),
+    ("பிரிவு வாரியாக",),
+    ("முழு நீளத் தேர்வு",),
+    ("தனிப்பயன்",),
+)
+
+_STANDARD_TEST_TIERS = (
+    ("Hard சிறப்புத் தேர்வு (50 மதிப்பெண்)", "hard", 50, 50, "கடின நிலை (Hard) 50 தனித்துவ வினாக்கள் — 50 மதிப்பெண்."),
+    ("Medium தேர்வு (25 மதிப்பெண்)", "medium", 25, 25, "நடுத்தர நிலை (Medium) 25 தனித்துவ வினாக்கள் — 25 மதிப்பெண்."),
+    ("Easy தேர்வு (25 மதிப்பெண்)", "easy", 25, 25, "எளிய நிலை (Easy) 25 தனித்துவ வினாக்கள் — 25 மதிப்பெண்."),
+    ("Easy + Medium முழுத் தேர்வு (100 மதிப்பெண்)", "easy_medium", 100, 90, "எளிது + நடுத்தரம் (Easy + Medium) 100 தனித்துவ வினாக்கள் — 100 மதிப்பெண்."),
+)
+
+_IMPORTANT_PDF_TITLES = (
+    "⭐ 10-ஆம் வகுப்பு தமிழ் (இயல்கள் 1–3) — 100 முக்கிய கடின வினாக்கள்",
+    "⭐ 10-ஆம் வகுப்பு தமிழ் (இயல்கள் 4–6) — 100 முக்கிய கடின வினாக்கள்",
+    "⭐ 10-ஆம் வகுப்பு தமிழ் (இயல்கள் 7–9) — 100 முக்கிய கடின வினாக்கள்",
+    "⭐ 10-ஆம் வகுப்பு தமிழ் முழுப் பாடப்பகுதி — 100 முக்கிய கடின வினாக்கள்",
+)
+
+
 def ensure_starter_question_bank(db: Session, admin_id: Optional[int] = None) -> dict[str, int]:
     """Idempotently seed missing non-duplicate starter questions across all categories and levels."""
     if admin_id is None:
-        admin = db.scalar(select(User).where(User.role == UserRole.ADMIN.value))
-        if not admin:
+        admin_id = db.scalar(select(User.id).where(User.role == UserRole.ADMIN.value).limit(1))
+        if not admin_id:
             return {"created_questions": 0, "created_mock_tests": 0}
-        admin_id = admin.id
+
+    expected_titles = {
+        f"{cat_label} — {tier_title}"
+        for (cat_label,) in _STANDARD_TEST_TABS
+        for tier_title, *_ in _STANDARD_TEST_TIERS
+    } | set(_IMPORTANT_PDF_TITLES)
+    existing_titles = set(db.scalars(select(MockTest.title_ta)))
+    if expected_titles.issubset(existing_titles):
+        question_count = db.scalar(select(func.count(Question.id))) or 0
+        if question_count >= len(STARTER_QUESTIONS) + 400:
+            return {"created_questions": 0, "created_mock_tests": 0}
 
     chapters_by_book: dict[int, list[TextbookChapter]] = {}
     for ch in db.scalars(
@@ -307,10 +341,12 @@ def ensure_starter_question_bank(db: Session, admin_id: Optional[int] = None) ->
 
     existing_texts = list(db.scalars(select(Question.question_text_ta)))
     existing_norms = [n for n in (normalize_question_text(t) for t in existing_texts) if n]
+    existing_norm_set = set(existing_norms)
     created_q_count = 0
 
     for item in STARTER_QUESTIONS:
-        if is_similar_question(item["question_text_ta"], existing_norms):
+        norm = normalize_question_text(item["question_text_ta"])
+        if norm in existing_norm_set or is_similar_question(item["question_text_ta"], existing_norms):
             continue
         book = books_by_class.get(item["standard_class"])
         chap_id = None
@@ -353,6 +389,7 @@ def ensure_starter_question_bank(db: Session, admin_id: Optional[int] = None) ->
         norm = normalize_question_text(item["question_text_ta"])
         if norm:
             existing_norms.append(norm)
+            existing_norm_set.add(norm)
         created_q_count += 1
 
     if created_q_count:
@@ -396,7 +433,6 @@ def ensure_starter_question_bank(db: Session, admin_id: Optional[int] = None) ->
         return combined
 
     created_mt_count = 0
-    existing_titles = set(db.scalars(select(MockTest.title_ta)))
     published_qs = list(
         db.scalars(
             select(Question)
@@ -450,12 +486,7 @@ def ensure_starter_question_bank(db: Session, admin_id: Optional[int] = None) ->
             ),
         ]
 
-        test_tiers = [
-            ("Hard சிறப்புத் தேர்வு (50 மதிப்பெண்)", "hard", 50, 50, "கடின நிலை (Hard) 50 தனித்துவ வினாக்கள் — 50 மதிப்பெண்."),
-            ("Medium தேர்வு (25 மதிப்பெண்)", "medium", 25, 25, "நடுத்தர நிலை (Medium) 25 தனித்துவ வினாக்கள் — 25 மதிப்பெண்."),
-            ("Easy தேர்வு (25 மதிப்பெண்)", "easy", 25, 25, "எளிய நிலை (Easy) 25 தனித்துவ வினாக்கள் — 25 மதிப்பெண்."),
-            ("Easy + Medium முழுத் தேர்வு (100 மதிப்பெண்)", "easy_medium", 100, 90, "எளிது + நடுத்தரம் (Easy + Medium) 100 தனித்துவ வினாக்கள் — 100 மதிப்பெண்."),
-        ]
+        test_tiers = _STANDARD_TEST_TIERS
 
         for cat_val, cat_label_ta, preferred_pool, std_val, offset in tab_configs:
             for tier_title, diff_mode, q_count, mins, desc_ta in test_tiers:

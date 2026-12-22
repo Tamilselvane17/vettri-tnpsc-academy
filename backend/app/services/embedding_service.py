@@ -4,7 +4,6 @@ import math
 import re
 from typing import Optional, Sequence
 
-import numpy as np
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
@@ -18,6 +17,8 @@ LOCAL_FALLBACK_DIM = 256
 
 def _local_hash_embedding(text: str, dimensions: int = LOCAL_FALLBACK_DIM) -> list[float]:
     """Deterministic lightweight Tamil+English trigram embedding fallback when Gemini API key is absent."""
+    import numpy as np
+
     vec = np.zeros(dimensions, dtype=np.float32)
     normalized = re.sub(r"\s+", " ", text.strip().lower())
     if not normalized:

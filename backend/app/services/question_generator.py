@@ -1,9 +1,10 @@
+from __future__ import annotations
+
 import json
 import random
 import time
 from typing import Optional
 
-from google.genai import types
 from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -126,6 +127,8 @@ def _call_gemini_for_questions(
         f"{avoid_block}\n"
         "SOURCE EXCERPTS:\n" + "\n\n---\n\n".join(context_blocks)
     )
+
+    from google.genai import types
 
     model_used, response = generate_content_fast(
         contents=prompt,

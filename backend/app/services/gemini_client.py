@@ -1,12 +1,15 @@
+from __future__ import annotations
+
 from functools import lru_cache
 from threading import Lock
 import time
-from typing import Any, Optional
-
-from google import genai
-from google.genai import types
+from typing import TYPE_CHECKING, Any, Optional
 
 from app.core.config import get_settings
+
+if TYPE_CHECKING:
+    from google import genai
+    from google.genai import types
 
 _MODEL_LOCK = Lock()
 _RESOLVED_MODEL: Optional[str] = None
@@ -14,8 +17,10 @@ _NO_THINKING_CONFIG_MODELS: set[str] = set()
 
 
 @lru_cache(maxsize=4)
-def get_genai_client(api_key: str) -> genai.Client:
+def get_genai_client(api_key: str) -> "genai.Client":
     """Reuse a cached Gemini client across requests to avoid repeated connection setup."""
+    from google import genai
+
     return genai.Client(api_key=api_key)
 
 
@@ -32,12 +37,14 @@ def _candidate_models(preferred: str) -> list[str]:
 
 def _with_fast_thinking(
     candidate: str,
-    config: Optional[types.GenerateContentConfig],
-) -> Optional[types.GenerateContentConfig]:
+    config: Optional["types.GenerateContentConfig"],
+) -> Optional["types.GenerateContentConfig"]:
     with _MODEL_LOCK:
         skip_thinking = candidate in _NO_THINKING_CONFIG_MODELS or "lite" in candidate.lower()
     if skip_thinking:
         return config
+    from google.genai import types
+
     if config is None:
         return types.GenerateContentConfig(
             thinking_config=types.ThinkingConfig(thinking_budget=0),

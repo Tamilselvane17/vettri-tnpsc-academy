@@ -31,8 +31,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/ ./
 COPY --from=frontend-builder /app/frontend/dist /app/frontend/dist
 
-RUN mkdir -p /app/storage/textbooks /app/storage/question_papers /app/storage/backups
+RUN python -m compileall -q /app/backend/app && \
+    mkdir -p /app/storage/textbooks /app/storage/question_papers /app/storage/backups
 
 EXPOSE 8000
 
-CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]

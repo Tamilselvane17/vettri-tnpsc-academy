@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from dataclasses import dataclass
 from functools import lru_cache
 import hashlib
@@ -5,16 +7,18 @@ import os
 from pathlib import Path
 import re
 import shutil
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
-import pymupdf
-from PIL import Image, ImageFilter, ImageOps
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.models.enums import DocumentSourceType, ExtractionMethod, ProcessingStatus
 from app.models.library import DocumentChunk, QuestionPaper, Textbook, TextbookChapter
 from app.services.embedding_service import store_chunk_embeddings
+
+if TYPE_CHECKING:
+    import pymupdf
+    from PIL import Image
 
 TAMIL_WORD_NUMBERS = {
     "ஒன்று": 1,
@@ -78,18 +82,21 @@ def _resolve_tessdata_dir() -> Optional[Path]:
     return None
 
 
-def _clean_ocr_image(image: Image.Image) -> Image.Image:
+def _clean_ocr_image(image: "Image.Image") -> "Image.Image":
     """Convert to grayscale, normalize contrast, and sharpen text for cleaner Tamil OCR."""
+    from PIL import ImageFilter, ImageOps
+
     gray = ImageOps.grayscale(image)
     contrasted = ImageOps.autocontrast(gray, cutoff=1)
     return contrasted.filter(ImageFilter.SHARPEN)
 
 
-def _ocr_page_image(page: pymupdf.Page, dpi: int = 300) -> str:
+def _ocr_page_image(page: "pymupdf.Page", dpi: int = 300) -> str:
     tesseract_cmd = _resolve_tesseract_cmd()
     if not tesseract_cmd:
         return ""
     try:
+        from PIL import Image
         import pytesseract
 
         pytesseract.pytesseract.tesseract_cmd = tesseract_cmd
@@ -191,6 +198,8 @@ def extract_pdf_pages(
     min_chars_for_text: int = 30,
     ocr_if_no_tamil: bool = True,
 ) -> tuple[int, list[ExtractedPage]]:
+    import pymupdf
+
     pages: list[ExtractedPage] = []
     tamil_re = re.compile(r"[\u0B80-\u0BFF]")
     with pymupdf.open(file_path) as doc:
