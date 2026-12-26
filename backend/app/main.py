@@ -56,7 +56,11 @@ def create_app() -> FastAPI:
     app.state.limiter = limiter
     app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
-    cors_connect = " ".join(o for o in active_settings.CORS_ORIGINS if o.startswith("http"))
+    allowed_origins = list(dict.fromkeys([
+        *active_settings.CORS_ORIGINS,
+        "https://vettri-tnpsc-academy.pages.dev",
+    ]))
+    cors_connect = " ".join(o for o in allowed_origins if o.startswith("http"))
     csp_policy = (
         "default-src 'self'; "
         "script-src 'self'; "
@@ -89,7 +93,8 @@ def create_app() -> FastAPI:
 
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=active_settings.CORS_ORIGINS,
+        allow_origins=allowed_origins,
+        allow_origin_regex=r"^https://([a-zA-Z0-9-]+\.)?vettri-tnpsc-academy\.pages\.dev$",
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type"],

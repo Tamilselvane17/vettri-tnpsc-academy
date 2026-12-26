@@ -190,3 +190,16 @@ def test_gzip_and_cached_frontend_assets(client):
         asset_res = client.get(f"/assets/{js_files[0].name}", headers={"Accept-Encoding": "gzip"})
         assert asset_res.status_code == 200
         assert asset_res.headers.get("cache-control") == "public, max-age=31536000, immutable"
+
+
+def test_pages_dev_cors_preflight_allowed(client):
+    res = client.options(
+        "/api/v1/auth/register",
+        headers={
+            "Origin": "https://vettri-tnpsc-academy.pages.dev",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type",
+        },
+    )
+    assert res.status_code == 200
+    assert res.headers.get("access-control-allow-origin") == "https://vettri-tnpsc-academy.pages.dev"
